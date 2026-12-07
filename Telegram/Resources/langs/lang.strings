@@ -5427,6 +5427,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_terms" = "Terms of Use";
 "lng_bot_privacy" = "Privacy Policy";
 "lng_bot_reload_page" = "Reload Page";
+"lng_bot_save_page" = "Download Page";
+"lng_bot_save_page_failed" = "Could not save this page.";
+"lng_bot_save_page_done" = "Page saved.";
 "lng_bot_add_to_menu" = "{bot} asks your permission to be added as an option to your attachment menu so you can access it from any chat.";
 "lng_bot_add_to_menu_done" = "Bot added to the menu.";
 "lng_bot_will_be_added" = "{bot} shortcuts will be added to the attachment menu and the main menu.";

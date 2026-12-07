@@ -50,6 +50,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
+#include <QtCore/QSaveFile>
 #include <QtCore/QUrl>
 #include <QtCore/QtMath>
 #include <QtGui/QGuiApplication>
@@ -443,6 +444,7 @@ enum class SharedPanelMenuAction {
 	Settings,
 	OpenBot,
 	Reload,
+	SavePage,
 	ShareGame,
 	Terms,
 	Privacy,
@@ -469,12 +471,14 @@ struct SharedPanelMenuItem {
 struct SharedPanelMenuBuildArgs {
 	const std::vector<DownloadsEntry> *downloads = nullptr;
 	bool hasSettings = false;
+	bool canSavePage = false;
 	MenuButtons buttons = {};
 };
 
 struct SharedPanelMenuDispatchArgs {
 	Fn<void()> settings;
 	Fn<void()> reload;
+	Fn<void()> savePage;
 	Fn<void()> terms;
 	Fn<void()> privacy;
 	Fn<void(MenuButton)> menuButton;
@@ -489,6 +493,8 @@ struct SharedPanelMenuDispatchArgs {
 		return u"open_bot"_q;
 	case SharedPanelMenuAction::Reload:
 		return u"reload"_q;
+	case SharedPanelMenuAction::SavePage:
+		return u"save_page"_q;
 	case SharedPanelMenuAction::ShareGame:
 		return u"share_game"_q;
 	case SharedPanelMenuAction::Terms:
@@ -553,6 +559,8 @@ struct ParsedSharedPanelMenuAction {
 		return { SharedPanelMenuAction::OpenBot };
 	} else if (id == u"reload"_q) {
 		return { SharedPanelMenuAction::Reload };
+	} else if (id == u"save_page"_q) {
+		return { SharedPanelMenuAction::SavePage };
 	} else if (id == u"share_game"_q) {
 		return { SharedPanelMenuAction::ShareGame };
 	} else if (id == u"terms"_q) {
@@ -598,6 +606,11 @@ void DispatchSharedPanelMenuAction(
 	case SharedPanelMenuAction::Reload:
 		if (dispatch.reload) {
 			dispatch.reload();
+		}
+		break;
+	case SharedPanelMenuAction::SavePage:
+		if (dispatch.savePage) {
+			dispatch.savePage();
 		}
 		break;
 	case SharedPanelMenuAction::ShareGame:
@@ -722,6 +735,13 @@ void DispatchSharedPanelMenuAction(
 		.iconKey = u"reload"_q,
 		.icon = &st::menuIconRestore,
 	});
+	if (args.canSavePage) {
+		result.push_back({
+			.id = SharedPanelMenuActionId(SharedPanelMenuAction::SavePage),
+			.text = tr::lng_bot_save_page(tr::now),
+			.icon = &st::menuIconDownload,
+		});
+	}
 	if (args.buttons & MenuButton::ShareGame) {
 		result.push_back({
 			.id = SharedPanelMenuActionId(SharedPanelMenuAction::ShareGame),
@@ -1731,6 +1751,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 				_webview->window.navigate(url);
 			}
 		},
+		.savePage = [=] { savePageArchive(); },
 		.terms = [=] {
 			_delegate->botOpenTermsOfService();
 		},
@@ -1752,6 +1773,10 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			.hasSettings = _webview
 				&& _webview->window.widget()
 				&& _hasSettingsButton,
+			.canSavePage = _pageArchiveReady
+				&& !_savingPageArchive
+				&& _webview
+				&& _webview->window.canCapturePageArchive(),
 			.buttons = _menuButtons,
 		});
 		FillNativeSharedPanelMenu(
@@ -2247,6 +2272,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		container->show();
 	}
 	_externalWindowCloseRequested = false;
+	_pageArchiveReady = false;
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
@@ -2569,9 +2595,11 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		return true;
 	});
 	raw->setNavigationStartHandler([=] {
+		_pageArchiveReady = false;
 		showWebviewProgress();
 	});
 	raw->setNavigationDoneHandler([=](bool success) {
+		_pageArchiveReady = success;
 		hideWebviewProgress();
 		if (_externalShell && !_externalShellBootstrapped) {
 			if (!success) {
@@ -3797,6 +3825,43 @@ void Panel::showBox(
 		std::move(box),
 		LayerOption::KeepOther,
 		anim::type::normal);
+}
+
+void Panel::savePageArchive() {
+	if (!_pageArchiveReady || _savingPageArchive || !_webview) {
+		return;
+	}
+	_savingPageArchive = true;
+	const auto failed = [=] {
+		_savingPageArchive = false;
+		showToast({ tr::lng_bot_save_page_failed(tr::now) });
+	};
+	const auto captured = crl::guard(this, [=](QByteArray archive) {
+		if (archive.isEmpty()) {
+			failed();
+			return;
+		}
+		FileDialog::GetWritePath(
+			_widget.get(),
+			tr::lng_bot_save_page(tr::now),
+			u"Web archive (*.mhtml)"_q,
+			u"mini-app.mhtml"_q,
+			crl::guard(this, [=, archive = std::move(archive)](QString path) {
+				_savingPageArchive = false;
+				auto file = QSaveFile(path);
+				if (!file.open(QIODevice::WriteOnly)
+					|| file.write(archive) != archive.size()
+					|| !file.commit()) {
+					failed();
+					return;
+				}
+				showToast({ tr::lng_bot_save_page_done(tr::now) });
+			}),
+			crl::guard(this, [=] { _savingPageArchive = false; }));
+	});
+	if (!_webview->window.capturePageArchive(captured)) {
+		failed();
+	}
 }
 
 void Panel::showToast(TextWithEntities &&text) {

@@ -233,6 +233,7 @@ private:
 	void showExternalShellError(TextWithEntities text);
 
 	bool createWebview(const Webview::ThemeParams &params);
+	void savePageArchive();
 	void resetExternalShellIdentity();
 	[[nodiscard]] QWidget *webviewWindowForPopup() const;
 	void installExternalShellDocument();
@@ -346,6 +347,8 @@ private:
 	int _webviewBlockCount = 0;
 	bool _closeNeedConfirmation = false;
 	bool _hasSettingsButton = false;
+	bool _pageArchiveReady = false;
+	bool _savingPageArchive = false;
 	bool _externalTitleBadgeVisible = false;
 	bool _externalShell = false;
 	bool _externalShellBootstrapped = false;
