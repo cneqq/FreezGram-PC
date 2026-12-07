@@ -279,6 +279,14 @@ void Window::reload() {
 	_webview->reload();
 }
 
+bool Window::canCapturePageArchive() const {
+	return _webview && _webview->canCapturePageArchive();
+}
+
+bool Window::capturePageArchive(Fn<void(QByteArray)> done) {
+	return _webview && _webview->capturePageArchive(std::move(done));
+}
+
 void Window::init(const QByteArray &js) {
 	Expects(_webview != nullptr);
 

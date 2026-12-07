@@ -73,6 +73,13 @@ public:
 
 	virtual void reload() = 0;
 
+	[[nodiscard]] virtual bool canCapturePageArchive() const {
+		return false;
+	}
+	virtual bool capturePageArchive(Fn<void(QByteArray)>) {
+		return false;
+	}
+
 	virtual void init(std::string js) = 0;
 
 	// Same as init(), but the script also runs in every child frame,

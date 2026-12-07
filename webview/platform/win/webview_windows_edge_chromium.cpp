@@ -27,6 +27,8 @@
 
 #include <wrl/event.h>
 
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QUrl>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QWindow>
@@ -1188,6 +1190,8 @@ public:
 	void navigate(std::string url) override;
 	void navigateToData(std::string id) override;
 	void reload() override;
+	[[nodiscard]] bool canCapturePageArchive() const override;
+	bool capturePageArchive(Fn<void(QByteArray)> done) override;
 
 	void init(std::string js) override;
 	void initAllFrames(std::string js) override;
@@ -1525,6 +1529,35 @@ void Instance::resizeToWindow() {
 	auto bounds = RECT{};
 	GetClientRect(_handle, &bounds);
 	_handler->controller()->put_Bounds(bounds);
+}
+
+bool Instance::canCapturePageArchive() const {
+	return ready() && _handler->webview();
+}
+
+bool Instance::capturePageArchive(Fn<void(QByteArray)> done) {
+	if (!canCapturePageArchive()) {
+		return false;
+	}
+	using Handler = ICoreWebView2CallDevToolsProtocolMethodCompletedHandler;
+	const auto completed = Microsoft::WRL::Callback<Handler>(
+		[done = std::move(done)](HRESULT error, LPCWSTR result) -> HRESULT {
+			auto archive = QByteArray();
+			if (SUCCEEDED(error) && result) {
+				const auto response = QJsonDocument::fromJson(
+					QString::fromWCharArray(result).toUtf8());
+				archive = response.object().value(
+					QStringLiteral("data")).toString().toUtf8();
+			}
+			crl::on_main([done, archive = std::move(archive)]() mutable {
+				done(std::move(archive));
+			});
+			return S_OK;
+		});
+	return completed && SUCCEEDED(_handler->webview()->CallDevToolsProtocolMethod(
+		L"Page.captureSnapshot",
+		LR"({"format":"mhtml"})",
+		completed.Get()));
 }
 
 void Instance::init(std::string js) {

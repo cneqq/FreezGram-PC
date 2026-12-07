@@ -76,6 +76,8 @@ public:
 	void navigateToData(const QString &id);
 	void loadHtml(const QString &html, const QString &baseUrl);
 	void reload();
+	[[nodiscard]] bool canCapturePageArchive() const;
+	bool capturePageArchive(Fn<void(QByteArray)> done);
 	void setMessageHandler(Fn<void(Message)> handler);
 	void setMessageHandler(Fn<void(std::string)> handler);
 	void setMessageHandler(Fn<void(const QJsonDocument&)> handler);
