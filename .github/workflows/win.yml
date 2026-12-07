@@ -1,6 +1,9 @@
 name: Windows
 
 on:
+  push:
+    branches:
+      - dev
   workflow_dispatch:
     inputs:
       only_libs:
@@ -219,6 +222,17 @@ jobs:
           minimum-size: 16GB
           maximum-size: 32GB
           disk-root: "D:"
+
+      - name: Mask the inherited API hash in build logs.
+        if: env.ONLY_CACHE == 'false'
+        shell: pwsh
+        run: |
+          $workflowPath = Join-Path $env:TBUILD "$env:REPO_NAME\.github\workflows\win.yml"
+          $workflow = Get-Content -LiteralPath $workflowPath -Raw
+          $apiHash = [regex]::Match($workflow, 'TDESKTOP_API_HASH=([0-9a-fA-F]{32})\b')
+          if ($apiHash.Success) {
+            Write-Output ('::add-mask::' + $apiHash.Groups[1].Value)
+          }
 
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
