@@ -1,10 +1,6 @@
-Read @FORK.md for this project's fork-management rules (remotes, forked-submodule registry, ayu code surface, sync workflows).
+# Agent Guide for FreezGram-PC
 
-For fork-management tasks use the project skills under `.claude/commands/`: `/sync-tg`, `/sync-ayu`.
-
-# Agent Guide for AyuGram Desktop
-
-This guide defines repository-wide instructions for coding agents working with the AyuGram Desktop (Telegram Desktop fork) codebase.
+See [FORK.md](FORK.md) for the upstream repositories and forked submodules.
 
 Avoid building the project.
 
@@ -26,10 +22,9 @@ wsl.exe -d {distro} --cd /home/{user}/Telegram/tdesktop -- <command>
 - If a command behaves strangely from the PowerShell UNC working directory, retry the same command through `wsl.exe -d {distro} --cd /home/{user}/Telegram/tdesktop -- ...` before concluding the repository or command is broken.
 - Recursive searches and repo inspection are usually faster and more faithful through WSL, for example `wsl.exe -d {distro} --cd /home/{user}/Telegram/tdesktop -- rg ...`.
 - Do not assume the WSL host has the build toolchain installed directly. In this setup, WSL may not have `cmake`, while Windows may have `cmake`, and the configured `out/` tree may still target the Linux Docker toolchain. Do not run native Windows `cmake --build out` against a Linux/Docker build tree.
-- For WSL/Linux builds, use the Docker build entry point from the repository root: `Telegram/build/docker/centos_env/build_debug.sh`, after the build-reservation wait from "### Build Commands". The Docker daemon must be reachable from WSL; checking `docker info` is fine, but do not start a build unless the user asked for one. From Windows, run both through a login shell, so the wait sees the `TDESKTOP_WINDOWS_BUILD_WAIT` export; that export belongs in the startup file a login shell reads (for Bash, the first readable file of `~/.bash_profile`, `~/.bash_login`, `~/.profile`, in Bash's login order):
+- For WSL/Linux builds, use the repository's Docker build entry point. The Docker daemon must be reachable from WSL. Start a build only when requested.
 
 ```powershell
-wsl.exe -d {distro} --shell-type login --cd /home/{user}/Telegram/tdesktop -- python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
 wsl.exe -d {distro} --shell-type login --cd /home/{user}/Telegram/tdesktop -- Telegram/build/docker/centos_env/build_debug.sh
 ```
 
@@ -72,10 +67,8 @@ The scheduled dependency monitor remains advisory and does not implement fixes.
 - Keep each independent fix in a separate commit and retain its upstream
   provenance. Review applicability, prerequisites and patch interactions before
   committing. Compare the fully patched source with the upstream maintenance
-  branch, including callers and ownership on each affected backend, as described
-  in `.agents/skills/dependency-watch/references/release-trust.md`. Respect the
-  requested validation scope; do not rebuild dependencies unless the user
-  explicitly requests it.
+  branch, including callers and ownership on each affected backend. Rebuild
+  dependencies only when requested.
 - Push `master` to `origin/master` without force, fetch again and verify that
   every new dependency commit is reachable from the published `origin/master`.
   Only then update the applicable tdesktop revisions to those published SHAs.
@@ -86,19 +79,9 @@ The scheduled dependency monitor remains advisory and does not implement fixes.
 
 ### Build Commands
 
-Every configure, build or compile an agent starts in this checkout, of `out/`
-or any other tree, runs the build-reservation wait on the line before it:
-`python3 .agents/skills/process-inbox/scripts/workspace.py build-wait` (with
-`python` where that is the host's Python 3). It returns at once, silently,
-when no build reservation is held on this host; otherwise it waits until the
-timing leg holding one (`.agents/shared/test-loop.md`) releases it or it
-expires, at most 20 minutes, and it always exits 0. Allow for that in a
-foreground command's timeout, or run the guarded sequence in the background.
-
 **From repository root, run:**
 
 ```bash
-python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
 cmake --build out --config Debug --target Telegram
 ```
 
@@ -107,29 +90,7 @@ That's it. The `out/` directory is already configured. The executable will be at
 **From WSL, run through the Linux Docker build environment:**
 
 ```bash
-python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
 Telegram/build/docker/centos_env/build_debug.sh
-```
-
-On a Windows machine the build reservation is the native Windows one. A WSL
-checkout exports `TDESKTOP_WINDOWS_BUILD_WAIT` once, in the startup file a
-login shell reads (for Bash, the first readable file of `~/.bash_profile`,
-`~/.bash_login`, `~/.profile`, in Bash's login order), as the absolute WSL
-path of an executable shim (the path alone, run without a shell) that `exec`s
-a native Windows Python with the absolute Windows path of a native checkout's
-`.agents\skills\process-inbox\scripts\workspace.py` and `build-wait`. When that
-checkout's sibling `ai-tdesktop` is not the one the timing campaigns use, the
-shim also sets the Windows `AI_TDESKTOP_ROOT` and passes it through `WSLENV`
-with `/w` (the commented line). `build-wait` in WSL runs the shim first, then
-its own check; when the setting is missing or unusable or the shim fails, it
-prints a diagnostic and goes on. From Windows, run the wait and the build
-through `wsl.exe --shell-type login`, as "## Working from Codex on Windows +
-WSL" shows; a plain `wsl.exe ... -- <command>` does not read that file.
-
-```sh
-#!/bin/sh
-# export AI_TDESKTOP_ROOT='WINDOWS_AI_TDESKTOP_ROOT' WSLENV="${WSLENV:+$WSLENV:}AI_TDESKTOP_ROOT/w"
-exec "/mnt/DRIVE/PYTHON_DIR/python.exe" 'WINDOWS_SOURCE_ROOT\.agents\skills\process-inbox\scripts\workspace.py' build-wait
 ```
 
 **Important:** On native Windows, when running cmake from a shell that doesn't
@@ -137,7 +98,6 @@ support `cd`, use quoted absolute paths. Both `SOURCE_ROOT` are the same
 absolute checkout path:
 
 ```powershell
-python "SOURCE_ROOT\.agents\skills\process-inbox\scripts\workspace.py" build-wait
 cmake --build "SOURCE_ROOT\out" --config Debug --target Telegram
 ```
 
@@ -147,7 +107,6 @@ must read `DESKTOP_APP_ENABLE_LTO:BOOL=OFF` before the build, and nothing may
 configure it ON. Build it with:
 
 ```bash
-python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
 cmake --build out --config Release --target Telegram
 ```
 
@@ -277,7 +236,6 @@ accepted failure: an error, other output or no output stops the procedure.
 Then run one full Debug rebuild, which has to compile every object again:
 
 ```bash
-python3 .agents/skills/process-inbox/scripts/workspace.py build-wait
 cmake --build out --config Debug --target Telegram
 ```
 
@@ -400,8 +358,6 @@ have its own `AGENTS.md`: the map of that area's modules, placement rules,
 invariants, and things to leave alone. Before adding code, read the atlas
 entry of the area you touch and the nearest map, and put new code where they
 say. A change that needs a different shape amends the map in the same task.
-How the atlas and maps are written and how changes are checked against them
-is in `.agents/skills/code-health/SKILL.md`.
 
 ## Coding Style
 
@@ -624,11 +580,6 @@ API definitions use [TL Language](https://core.telegram.org/mtproto/TL):
 
 1. **`Telegram/SourceFiles/mtproto/scheme/mtproto.tl`** - MTProto protocol (encryption, auth, etc.)
 2. **`Telegram/SourceFiles/mtproto/scheme/api.tl`** - Telegram API (messages, users, chats, etc.)
-
-`api.tl` comes from the in-development scheme endpoint:
-
-- To refresh it, use the `update-scheme` skill (`.agents/skills/update-scheme/SKILL.md`).
-- To move the `layerN` branches onto a new base and the project branches with them, use the `update-layer` skill (`.agents/skills/update-layer/SKILL.md`).
 
 ### Making API Requests
 

@@ -3113,7 +3113,7 @@ packs, the fixture and the seams they use need no change for it.
   in the helper sleeps after its lockdown, and a sleep added there would
   return at once, since libstdc++ retries `nanosleep` only on `EINTR`. The
   source note
-  `tasks/2026/11/10/run-widget-engines-in-a-sandboxed-helper-process-on-linux.md`
+  [upstream task note](https://github.com/Bush2021/ayugram/blob/c58a11743c0aaeacdfe5342aa93c72384b122406/tasks/2026/11/10/run-widget-engines-in-a-sandboxed-helper-process-on-linux.md)
   lists every allowed call with its caller and the rule for adding one. A
   step that fails refuses the stream as on macOS: the helper writes
   `Widget helper: <refusal>` to its stderr and exits 1, the main log
