@@ -646,7 +646,16 @@ void AyuSettings::reset() {
 	save();
 }
 
+const std::set<uint64> &AyuSettings::spyExcludedPeers(SpyPeerType type) const {
+	return (type == SpyPeerType::PersonalChat)
+		? _spyExcludedUsers
+		: _spyExcludedGroups;
+}
+
 bool AyuSettings::isSpyExcluded(not_null<const PeerData*> peer) const {
+	if (peer->isUser()) {
+		return _spyExcludedUsers.contains(peer->id.value);
+	}
 	if (_spyExcludedGroups.empty() || (!peer->isChat() && !peer->isMegagroup())) {
 		return false;
 	}
@@ -661,11 +670,16 @@ bool AyuSettings::keepsDeletedMessages(not_null<const PeerData*> peer) const {
 	return saveDeletedMessages() && !isSpyExcluded(peer);
 }
 
-void AyuSettings::setSpyExcludedGroups(std::set<uint64> groups) {
-	if (_spyExcludedGroups == groups) {
+void AyuSettings::setSpyExcludedPeers(
+		SpyPeerType type,
+		std::set<uint64> peers) {
+	auto &excluded = (type == SpyPeerType::PersonalChat)
+		? _spyExcludedUsers
+		: _spyExcludedGroups;
+	if (excluded == peers) {
 		return;
 	}
-	_spyExcludedGroups = std::move(groups);
+	excluded = std::move(peers);
 	save();
 }
 
@@ -1393,6 +1407,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"useGlobalGhostMode", s._useGlobalGhostMode.current()},
 		{"saveDeletedMessages", s._saveDeletedMessages.current()},
 		{"saveMessagesHistory", s._saveMessagesHistory.current()},
+		{"spyExcludedUsers", s._spyExcludedUsers},
 		{"spyExcludedGroups", s._spyExcludedGroups},
 		{"saveForBots", s._saveForBots.current()},
 		{"shadowBanIds", s._shadowBanIds},
@@ -1510,17 +1525,28 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._useGlobalGhostMode = j.value("useGlobalGhostMode", defaults._useGlobalGhostMode.current());
 	s._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());
 	s._saveMessagesHistory = j.value("saveMessagesHistory", defaults._saveMessagesHistory.current());
-	try {
-		s._spyExcludedGroups = j.value("spyExcludedGroups", defaults._spyExcludedGroups);
-		std::erase_if(s._spyExcludedGroups, [](uint64 raw) {
-			const auto id = PeerId(raw);
-			return !(raw & PeerId::kChatTypeMask)
-				|| (raw >> 56)
-				|| (!peerIsChat(id) && !peerIsChannel(id));
-		});
-	} catch (const nlohmann::json::exception &) {
-		s._spyExcludedGroups.clear();
-	}
+	using SpyPeerType = AyuSettings::SpyPeerType;
+	const auto readSpyExclusions = [&](const char *key, SpyPeerType type) {
+		try {
+			auto peers = j.value(key, std::set<uint64>());
+			std::erase_if(peers, [=](uint64 raw) {
+				const auto id = PeerId(raw);
+				const auto validType = (type == SpyPeerType::PersonalChat)
+					? peerIsUser(id)
+					: (peerIsChat(id) || peerIsChannel(id));
+				return !(raw & PeerId::kChatTypeMask) || (raw >> 56) || !validType;
+			});
+			return peers;
+		} catch (const nlohmann::json::exception &) {
+			return std::set<uint64>();
+		}
+	};
+	s._spyExcludedUsers = readSpyExclusions(
+		"spyExcludedUsers",
+		SpyPeerType::PersonalChat);
+	s._spyExcludedGroups = readSpyExclusions(
+		"spyExcludedGroups",
+		SpyPeerType::Group);
 	s._saveForBots = j.value("saveForBots", defaults._saveForBots.current());
 	s._shadowBanIds = j.value("shadowBanIds", defaults._shadowBanIds);
 	s._filtersEnabled = j.value("filtersEnabled", defaults._filtersEnabled.current());

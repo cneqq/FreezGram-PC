@@ -14,11 +14,11 @@ Versioned packages are available from [Releases](https://github.com/cneqq/FreezG
 
 ## What this fork adds
 
-### Spy group exclusions
+### Spy exclusions
 
-Open Settings → FreezGram Preferences → FreezGram → Spy → Groups excluded from Spy.
-The same selection applies to every account in the app. Deleted messages and edit
-history already saved in the selected groups remain available.
+In Settings → FreezGram Preferences → FreezGram → Spy, choose exclusions for private
+chats and groups separately. Both lists apply to every account in the app. Deleted
+messages and edit history already saved in the selected chats remain available.
 
 ### Profile music covers
 

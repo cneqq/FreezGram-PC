@@ -18,7 +18,6 @@
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
-#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
@@ -51,9 +50,11 @@ using namespace AyuBuilder;
 
 namespace {
 
-class SpyGroupSelectionRow final : public PeerListRow {
+using SpyPeerType = AyuSettings::SpyPeerType;
+
+class SpySelectionRow final : public PeerListRow {
 public:
-	SpyGroupSelectionRow(not_null<PeerData*> peer, QString name)
+	SpySelectionRow(not_null<PeerData*> peer, QString name)
 	: PeerListRow(peer)
 	, _name(std::move(name)) {
 	}
@@ -66,11 +67,12 @@ private:
 	const QString _name;
 };
 
-class SpyGroupsController final : public ChatsListBoxController {
+class SpyExclusionsController final : public ChatsListBoxController {
 public:
-	explicit SpyGroupsController(not_null<Main::Session*> session)
+	SpyExclusionsController(not_null<Main::Session*> session, SpyPeerType type)
 	: ChatsListBoxController(session)
-	, _session(session) {
+	, _session(session)
+	, _type(type) {
 	}
 
 	Main::Session &session() const override {
@@ -83,21 +85,21 @@ public:
 
 protected:
 	void prepareViewHook() override {
-		const auto &groups = AyuSettings::getInstance().spyExcludedGroups();
+		const auto &excluded = AyuSettings::getInstance().spyExcludedPeers(_type);
 		auto &owner = _session->data();
 		auto seen = std::set<uint64>();
-		auto rows = std::vector<std::unique_ptr<SpyGroupSelectionRow>>();
+		auto rows = std::vector<std::unique_ptr<SpySelectionRow>>();
 		auto selected = std::vector<not_null<PeerListRow*>>();
-		rows.reserve(groups.size());
-		selected.reserve(groups.size());
-		for (const auto id : groups) {
+		rows.reserve(excluded.size());
+		selected.reserve(excluded.size());
+		for (const auto id : excluded) {
 			const auto peer = owner.peer(PeerId(id))->migrateToOrMe();
 			if (!seen.emplace(peer->id.value).second) {
 				continue;
 			}
-			rows.push_back(std::make_unique<SpyGroupSelectionRow>(
+			rows.push_back(std::make_unique<SpySelectionRow>(
 				peer,
-				groupName(peer)));
+				peerName(peer)));
 			selected.push_back(rows.back().get());
 		}
 		delegate()->peerListAddSelectedRows(selected);
@@ -105,13 +107,14 @@ protected:
 
 	std::unique_ptr<Row> createRow(not_null<History*> history) override {
 		const auto peer = history->peer;
-		return (peer->isChat() || peer->isMegagroup()) && !peer->migrateTo()
-			? std::make_unique<Row>(history)
-			: nullptr;
+		const auto allowed = (_type == SpyPeerType::PersonalChat)
+			? (peer->isUser() && !peer->isSelf())
+			: ((peer->isChat() || peer->isMegagroup()) && !peer->migrateTo());
+		return allowed ? std::make_unique<Row>(history) : nullptr;
 	}
 
 private:
-	QString groupName(not_null<PeerData*> peer) const {
+	QString peerName(not_null<PeerData*> peer) const {
 		if (!peer->name().isEmpty()) {
 			return peer->name();
 		}
@@ -127,44 +130,49 @@ private:
 	}
 
 	const not_null<Main::Session*> _session;
+	const SpyPeerType _type;
 };
 
-[[nodiscard]] rpl::producer<QString> SpyGroupsTitle() {
-	return rpl::single() | rpl::then(
-		Lang::GetInstance().updated()
-	) | rpl::map([] {
-		return Lang::Id().startsWith(u"ru"_q)
+[[nodiscard]] rpl::producer<QString> SpyExclusionsTitle(SpyPeerType type) {
+	return rpl::single() | rpl::then(Lang::Updated()) | rpl::map([=] {
+		const auto russian = Lang::Id().startsWith(u"ru"_q);
+		if (type == SpyPeerType::PersonalChat) {
+			return russian
+				? u"Личные чаты без «Шпиона»"_q
+				: tr::lng_freezgram_spy_personal_chats(tr::now);
+		}
+		return russian
 			? u"Группы без «Шпиона»"_q
 			: tr::lng_freezgram_spy_groups(tr::now);
 	});
 }
 
-[[nodiscard]] rpl::producer<QString> SpyGroupsDescription() {
-	return rpl::single() | rpl::then(
-		Lang::GetInstance().updated()
-	) | rpl::map([] {
+[[nodiscard]] rpl::producer<QString> SpyExclusionsDescription() {
+	return rpl::single() | rpl::then(Lang::Updated()) | rpl::map([] {
 		return Lang::Id().startsWith(u"ru"_q)
-			? u"Удалённые сообщения и правки из выбранных групп не сохраняются ни в одном аккаунте."_q
-			: tr::lng_freezgram_spy_groups_about(tr::now);
+			? u"Удалённые сообщения и правки из выбранных чатов и групп не сохраняются ни в одном аккаунте."_q
+			: tr::lng_freezgram_spy_exclusions_about(tr::now);
 	});
 }
 
-void ShowSpyGroups(not_null<Window::SessionController*> controller) {
+void ShowSpyExclusions(
+		not_null<Window::SessionController*> controller,
+		SpyPeerType type) {
 	const auto session = &controller->session();
-	auto init = [](not_null<PeerListBox*> box) {
-		box->setTitle(SpyGroupsTitle());
+	auto init = [=](not_null<PeerListBox*> box) {
+		box->setTitle(SpyExclusionsTitle(type));
 		box->addButton(tr::lng_settings_save(), [=] {
-			auto groups = std::set<uint64>();
+			auto peers = std::set<uint64>();
 			for (const auto &peer : box->collectSelectedRows()) {
-				groups.emplace(peer->migrateToOrMe()->id.value);
+				peers.emplace(peer->migrateToOrMe()->id.value);
 			}
-			AyuSettings::getInstance().setSpyExcludedGroups(std::move(groups));
+			AyuSettings::getInstance().setSpyExcludedPeers(type, std::move(peers));
 			box->closeBox();
 		});
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 	};
 	controller->show(Box<PeerListBox>(
-		std::make_unique<SpyGroupsController>(session),
+		std::make_unique<SpyExclusionsController>(session, type),
 		std::move(init)));
 }
 
@@ -762,15 +770,24 @@ void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.getter = &AyuSettings::saveMessagesHistory,
 		.setter = &AyuSettings::setSaveMessagesHistory,
 	});
+	const auto controller = builder.controller();
 	builder.addButton({
-		.id = u"ayu/spyExcludedGroups"_q,
-		.title = SpyGroupsTitle(),
-		.icon = { &st::menuIconGroupsHide },
-		.onClick = [controller = builder.controller()] {
-			ShowSpyGroups(controller);
+		.id = u"ayu/spyExcludedUsers"_q,
+		.title = SpyExclusionsTitle(SpyPeerType::PersonalChat),
+		.icon = { &st::menuIconChatBubble },
+		.onClick = [=] {
+			ShowSpyExclusions(controller, SpyPeerType::PersonalChat);
 		},
 	});
-	builder.addDividerText(SpyGroupsDescription());
+	builder.addButton({
+		.id = u"ayu/spyExcludedGroups"_q,
+		.title = SpyExclusionsTitle(SpyPeerType::Group),
+		.icon = { &st::menuIconGroupsHide },
+		.onClick = [=] {
+			ShowSpyExclusions(controller, SpyPeerType::Group);
+		},
+	});
+	builder.addDividerText(SpyExclusionsDescription());
 
 	ayu.addSectionDivider();
 

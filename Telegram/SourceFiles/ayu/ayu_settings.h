@@ -344,9 +344,14 @@ public:
 
 	void validate();
 
+	enum class SpyPeerType {
+		PersonalChat,
+		Group,
+	};
+
 	[[nodiscard]] bool saveDeletedMessages() const { return _saveDeletedMessages.current(); }
 	[[nodiscard]] bool saveMessagesHistory() const { return _saveMessagesHistory.current(); }
-	[[nodiscard]] const std::set<uint64> &spyExcludedGroups() const { return _spyExcludedGroups; }
+	[[nodiscard]] const std::set<uint64> &spyExcludedPeers(SpyPeerType type) const;
 	[[nodiscard]] bool isSpyExcluded(not_null<const PeerData*> peer) const;
 	[[nodiscard]] bool keepsDeletedMessages(not_null<const PeerData*> peer) const;
 	[[nodiscard]] bool saveForBots() const { return _saveForBots.current(); }
@@ -448,7 +453,7 @@ public:
 
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
-	void setSpyExcludedGroups(std::set<uint64> groups);
+	void setSpyExcludedPeers(SpyPeerType type, std::set<uint64> peers);
 	void setSaveForBots(bool val);
 	void setFiltersEnabled(bool val);
 	void setFiltersEnabledInChats(bool val);
@@ -733,6 +738,7 @@ private:
 
 	rpl::variable<bool> _saveDeletedMessages = true;
 	rpl::variable<bool> _saveMessagesHistory = true;
+	std::set<uint64> _spyExcludedUsers;
 	std::set<uint64> _spyExcludedGroups;
 	rpl::variable<bool> _saveForBots = false;
 	std::unordered_set<int64> _shadowBanIds;
