@@ -14,8 +14,10 @@
 #include "rpl/variable.h"
 
 #include <map>
+#include <set>
 #include <unordered_set>
 
+class PeerData;
 
 namespace Main {
 class Session;
@@ -344,6 +346,9 @@ public:
 
 	[[nodiscard]] bool saveDeletedMessages() const { return _saveDeletedMessages.current(); }
 	[[nodiscard]] bool saveMessagesHistory() const { return _saveMessagesHistory.current(); }
+	[[nodiscard]] const std::set<uint64> &spyExcludedGroups() const { return _spyExcludedGroups; }
+	[[nodiscard]] bool isSpyExcluded(not_null<const PeerData*> peer) const;
+	[[nodiscard]] bool keepsDeletedMessages(not_null<const PeerData*> peer) const;
 	[[nodiscard]] bool saveForBots() const { return _saveForBots.current(); }
 	[[nodiscard]] bool filtersEnabled() const { return _filtersEnabled.current(); }
 	[[nodiscard]] bool filtersEnabledInChats() const { return _filtersEnabledInChats.current(); }
@@ -443,6 +448,7 @@ public:
 
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
+	void setSpyExcludedGroups(std::set<uint64> groups);
 	void setSaveForBots(bool val);
 	void setFiltersEnabled(bool val);
 	void setFiltersEnabledInChats(bool val);
@@ -727,6 +733,7 @@ private:
 
 	rpl::variable<bool> _saveDeletedMessages = true;
 	rpl::variable<bool> _saveMessagesHistory = true;
+	std::set<uint64> _spyExcludedGroups;
 	rpl::variable<bool> _saveForBots = false;
 	std::unordered_set<int64> _shadowBanIds;
 	rpl::variable<bool> _filtersEnabled = false;

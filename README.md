@@ -4,14 +4,21 @@
 
 [ English | [Русский](README-RU.md) ]
 
-FreezGram is an unofficial Telegram client for desktop based on
-[Bush2021's fork](https://github.com/Bush2021/ayugram), [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop),
-and [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
+FreezGram is an unofficial Telegram client for desktop and the companion to the original
+[FreezGram for Android](https://github.com/cneqq/freezgram) project. It forks
+[Bush2021's AyuGram Desktop](https://github.com/Bush2021/ayugram), which builds on
+[AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop) and [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
 
 Development builds are available from [Actions](#development-builds).
 Versioned packages are available from [Releases](https://github.com/cneqq/FreezGram-PC/releases).
 
 ## What this fork adds
+
+### Spy group exclusions
+
+Open Settings → FreezGram Preferences → FreezGram → Spy → Groups excluded from Spy.
+The same selection applies to every account in the app. Deleted messages and edit
+history already saved in the selected groups remain available.
 
 ### Profile music covers
 

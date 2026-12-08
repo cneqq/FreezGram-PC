@@ -1,11 +1,11 @@
 [Desktop Entry]
 Name=FreezGram Desktop
 Comment=Unofficial Telegram client for desktop
-TryExec=AyuGram
-Exec=env DESKTOPINTEGRATION=1 AyuGram -- %U
+TryExec=FreezGram
+Exec=env DESKTOPINTEGRATION=1 FreezGram -- %U
 Icon=com.ayugram.desktop
 Terminal=false
-StartupWMClass=AyuGram
+StartupWMClass=FreezGram
 Type=Application
 Categories=Chat;Network;InstantMessaging;Qt;
 MimeType=x-scheme-handler/tg;x-scheme-handler/tonsite;x-scheme-handler/ton;
@@ -17,6 +17,6 @@ X-GNOME-UsesNotifications=true
 X-GNOME-SingleWindow=true
 
 [Desktop Action quit]
-Exec=AyuGram -quit
+Exec=FreezGram -quit
 Name=Quit FreezGram
 Icon=application-exit

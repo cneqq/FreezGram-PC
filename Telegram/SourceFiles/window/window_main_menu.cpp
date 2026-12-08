@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
 
-#include "api/api_news_feed.h"
 #include "apiwrap.h"
 #include "base/event_filter.h"
 #include "base/qt_signal_producer.h"
@@ -399,8 +398,8 @@ MainMenu::MainMenu(
 	parentResized();
 
 	_telegram->setMarkedText(tr::link(
-		u"AyuGram Desktop"_q,
-		u"https://github.com/Bush2021/ayugram"_q));
+		u"FreezGram Desktop"_q,
+		u"https://github.com/cneqq/FreezGram-PC"_q));
 	_telegram->setLinksTrusted();
 	// The canary version is too long for the "Version {version}" form.
 	_version->setMarkedText(
@@ -821,17 +820,6 @@ void MainMenu::setupMenu() {
 			controller->window().hideSettingsAndLayer();
 			Wallet::ShowWallet(session);
 		});
-		addBadgedAction(
-			tr::lng_menu_news(),
-			{ &st::menuIconNews },
-			Api::NewsAvailableValue(session),
-			QDate(2026, 12, 3)
-		)->setClickedCallback([=] {
-			controller->window().hideSettingsAndLayer();
-			controller->openNews();
-			controller->removeLayerBlackout();
-		});
-
 		if (settings.showLReadToggleInDrawer()) {
 			addAction(
 				tr::ayu_LReadMessages(),

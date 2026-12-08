@@ -490,8 +490,6 @@ public:
 	void closeCommunity();
 	const rpl::variable<Data::CommunityInfo*> &openedCommunity() const;
 
-	void openNews();
-	void closeNews();
 
 	void setActiveChatEntry(Dialogs::RowDescriptor row);
 	void setActiveChatEntry(Dialogs::Key key);

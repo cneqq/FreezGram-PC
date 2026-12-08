@@ -119,7 +119,7 @@ template <typename T>
 [[nodiscard]] bool ShowTtlMediaAsExpired(
 		not_null<HistoryItem*> item,
 		const MTPMessageMedia &media) {
-	if (AyuSettings::getInstance().saveDeletedMessages()) {
+	if (AyuSettings::getInstance().keepsDeletedMessages(item->history()->peer)) {
 		return false;
 	}
 	if (item->out() || item->hasUnreadMediaFlag()) {
@@ -1935,7 +1935,7 @@ bool HistoryItem::isTtlCoveredMedia() const {
 		return false;
 	} else if (isBurnt()
 		&& !Has<HistoryServiceSelfDestruct>()
-		&& AyuSettings::getInstance().saveDeletedMessages()) {
+		&& AyuSettings::getInstance().keepsDeletedMessages(history()->peer)) {
 		return false;
 	} else if (media->photo()) {
 		return true;
@@ -3157,7 +3157,7 @@ void HistoryItem::clearMediaAsExpired() {
 
 	unarmMediaDestroy();
 	const auto &settings = AyuSettings::getInstance();
-	if (settings.saveDeletedMessages()) {
+	if (settings.keepsDeletedMessages(history()->peer)) {
 		RemoveComponents(HistoryServiceSelfDestruct::Bit());
 		_history->owner().requestItemViewRefresh(this);
 		return;

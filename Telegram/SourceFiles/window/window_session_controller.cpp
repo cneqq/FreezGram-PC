@@ -37,7 +37,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_invite.h"
 #include "api/api_global_privacy.h"
-#include "api/api_news_feed.h"
 #include "api/api_premium.h"
 #include "apiwrap.h"
 #include "base/options.h"
@@ -86,7 +85,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_thread.h"
 #include "data/data_user.h"
 #include "data/data_web_page.h"
-#include "dialogs/dialogs_news_section.h"
 #include "dialogs/ui/chat_search_in.h"
 #include "history/view/history_view_chat_section.h"
 #include "history/view/history_view_scheduled_section.h"
@@ -2303,7 +2301,6 @@ void SessionController::openFolder(not_null<Data::Folder*> folder) {
 	} else if (_openedFolder.current() != folder) {
 		resetFakeUnreadWhileOpened();
 	}
-	closeNews();
 	if (activeChatsFilterCurrent() != 0) {
 		setActiveChatsFilter(0);
 	} else if (adaptive().isOneColumn()) {
@@ -2343,7 +2340,6 @@ void SessionController::openCommunity(not_null<Data::CommunityInfo*> info) {
 	} else if (_openedCommunity.current() != info) {
 		resetFakeUnreadWhileOpened();
 	}
-	closeNews();
 	if (activeChatsFilterCurrent() != 0) {
 		setActiveChatsFilter(0);
 	} else if (adaptive().isOneColumn()) {
@@ -2393,26 +2389,6 @@ void SessionController::closeCommunity() {
 const rpl::variable<Data::CommunityInfo*> &
 SessionController::openedCommunity() const {
 	return _openedCommunity;
-}
-
-void SessionController::openNews() {
-	if (!_hasDialogs || !Api::NewsAvailable(&session())) {
-		return;
-	}
-	const auto shown = Dialogs::FindNewsSection(&session());
-	if (shown && shown->controller() != this) {
-		shown->controller()->window().activate();
-		return;
-	}
-	content()->showFirstSection(
-		std::make_shared<Dialogs::NewsMemento>(),
-		anim::type::normal);
-}
-
-void SessionController::closeNews() {
-	if (const auto main = widget()->sessionContent()) {
-		main->closeFirstSection(anim::type::normal);
-	}
 }
 
 bool SessionController::showForumInDifferentWindow(
@@ -2470,7 +2446,6 @@ void SessionController::showForum(
 		}
 		return;
 	}
-	closeNews();
 	_shownForumLifetime.destroy();
 	if (_shownForum.current() != forum) {
 		resetFakeUnreadWhileOpened();
@@ -3565,7 +3540,6 @@ void SessionController::setActiveChatsFilter(
 		return;
 	}
 	applyActiveChatsFilter(id);
-	closeNews();
 	if (adaptive().isOneColumn()) {
 		clearSectionStack(params);
 	}

@@ -1555,7 +1555,7 @@ void ApiWrap::markContentsRead(
 	markedIds.reserve(items.size());
 	for (const auto &item : items) {
 		const auto passthrough = (item->isUnreadMention() || item->hasUnreadReaction()) && !item->isUnreadMedia();
-		const auto keepUnread = settings.saveDeletedMessages()
+		const auto keepUnread = settings.keepsDeletedMessages(item->history()->peer)
 			&& item->isIncomingUnreadMedia()
 			&& item->media()->ttlSeconds();
 
@@ -1595,7 +1595,8 @@ void ApiWrap::markContentsRead(
 
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 	const auto passthrough = (item->isUnreadMention() || item->hasUnreadReaction()) && !item->isUnreadMedia();
-	const auto keepUnread = AyuSettings::getInstance().saveDeletedMessages()
+	const auto keepUnread = AyuSettings::getInstance().keepsDeletedMessages(
+		item->history()->peer)
 		&& item->isIncomingUnreadMedia()
 		&& item->media()->ttlSeconds();
 

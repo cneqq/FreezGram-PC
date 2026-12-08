@@ -1168,8 +1168,6 @@ PRIVATE
     dialogs/ui/dialogs_layout.h
     dialogs/ui/dialogs_message_view.cpp
     dialogs/ui/dialogs_message_view.h
-    dialogs/ui/dialogs_news_row.cpp
-    dialogs/ui/dialogs_news_row.h
     dialogs/ui/dialogs_stories_content.cpp
     dialogs/ui/dialogs_stories_content.h
     dialogs/ui/dialogs_suggestions.cpp
@@ -1202,16 +1200,6 @@ PRIVATE
     dialogs/dialogs_list_views.h
     dialogs/dialogs_main_list.cpp
     dialogs/dialogs_main_list.h
-    dialogs/dialogs_news_ad.cpp
-    dialogs/dialogs_news_ad.h
-    dialogs/dialogs_news_hidden_card.cpp
-    dialogs/dialogs_news_hidden_card.h
-    dialogs/dialogs_news_interests.cpp
-    dialogs/dialogs_news_interests.h
-    dialogs/dialogs_news_list.cpp
-    dialogs/dialogs_news_list.h
-    dialogs/dialogs_news_section.cpp
-    dialogs/dialogs_news_section.h
     dialogs/dialogs_pinned_list.cpp
     dialogs/dialogs_pinned_list.h
     dialogs/dialogs_quick_action.cpp
@@ -3354,7 +3342,7 @@ else()
         set(bundle_identifier "one.ayugram.AyuGramDesktop")
     endif()
     set(bundle_entitlements "Telegram.entitlements")
-    set(output_name "AyuGram")
+    set(output_name "FreezGram")
 endif()
 
 if (CMAKE_GENERATOR STREQUAL Xcode)
@@ -3414,7 +3402,7 @@ get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if (APPLE
     OR is_multi_config
     OR NOT CMAKE_EXECUTABLE_SUFFIX STREQUAL ""
-    OR NOT "${output_name}" STREQUAL "AyuGram")
+    OR NOT "${output_name}" STREQUAL "FreezGram")
     set(output_folder ${CMAKE_BINARY_DIR})
 else()
     set(output_folder ${CMAKE_BINARY_DIR}/bin)

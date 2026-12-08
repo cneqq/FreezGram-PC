@@ -70,8 +70,8 @@ void BuildVersionInfo(SectionBuilder &builder) {
 			.widget = object_ptr<Ui::FlatLabel>(
 				ctx.container,
 				rpl::single(
-					QString("AyuGram Desktop v")
-					+ QString::fromLatin1(AppVersionStr)),
+					AppName.utf16() + u" v"_q
+					+ QString::fromLatin1(FreezGramVersionStr)),
 				st::boxTitle),
 			.align = style::al_top,
 		};
@@ -101,7 +101,7 @@ void BuildCategories(SectionBuilder &builder) {
 	builder.addSubsectionTitle(tr::ayu_CategoriesHeader());
 
 	builder.addSectionButton({
-		.title = rpl::single(QString("AyuGram")),
+		.title = rpl::single(u"FreezGram"_q),
 		.targetSection = AyuGhost::Id(),
 		.icon = { &st::menuIconGroupReactions },
 	});
@@ -145,42 +145,29 @@ void BuildLinks(SectionBuilder &builder) {
 		.id = u"ayu/channel"_q,
 		.title = tr::ayu_LinksChannel(),
 		.icon = { &st::menuIconChannel },
-		.label = rpl::single(QString("@ayugram")),
+		.label = rpl::single(u"@freezgram"_q),
 		.onClick = [=] {
 			controller->showPeerByLink(Window::PeerByLinkInfo{
-				.usernameOrId = QString("ayugram"),
+				.usernameOrId = u"freezgram"_q,
 			});
 		},
 	});
 	builder.addButton({
-		.id = u"ayu/chat"_q,
-		.title = tr::ayu_LinksChats(),
-		.icon = { &st::menuIconChats },
-		.label = rpl::single(QString("@ayugramchat")),
+		.id = u"freezgram/source"_q,
+		.title = rpl::single(u"FreezGram Desktop"_q),
+		.icon = { &st::menuIconLink },
+		.label = rpl::single(u"GitHub"_q),
 		.onClick = [=] {
-			controller->showPeerByLink(Window::PeerByLinkInfo{
-				.usernameOrId = QString("ayugramchat"),
-			});
+			QDesktopServices::openUrl(u"https://github.com/cneqq/FreezGram-PC"_q);
 		},
 	});
 	builder.addButton({
-		.id = u"ayu/crowdin"_q,
-		.title = tr::ayu_LinksTranslate(),
-		.icon = { &st::menuIconTranslate },
-		.label = rpl::single(QString("Crowdin")),
+		.id = u"freezgram/android"_q,
+		.title = rpl::single(u"FreezGram Android"_q),
+		.icon = { &st::menuIconLink },
+		.label = rpl::single(u"GitHub"_q),
 		.onClick = [=] {
-			QDesktopServices::openUrl(
-				QString("https://translate.ayugram.one"));
-		},
-	});
-	builder.addButton({
-		.id = u"ayu/website"_q,
-		.title = tr::ayu_LinksDocumentation(),
-		.icon = { &st::menuIconIpAddress },
-		.label = rpl::single(QString("docs.ayugram.one")),
-		.onClick = [=] {
-			QDesktopServices::openUrl(
-				QString("https://docs.ayugram.one"));
+			QDesktopServices::openUrl(u"https://github.com/cneqq/freezgram"_q);
 		},
 	});
 

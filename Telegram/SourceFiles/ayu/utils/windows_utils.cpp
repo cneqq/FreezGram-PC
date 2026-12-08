@@ -71,9 +71,9 @@ bool processIcon(QString shortcut, QString iconPath) {
 
 bool processLegacy(const QString &iconPath) {
 	const auto appdata = QDir::fromNativeSeparators(qgetenv("APPDATA"));
-	auto shortcut = appdata + "/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/AyuGram Desktop.lnk";
+	auto shortcut = appdata + "/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/FreezGram Desktop.lnk";
 	if (!QFile::exists(shortcut)) {
-		shortcut = appdata + "/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/AyuGram.lnk";
+		shortcut = appdata + "/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/FreezGram.lnk";
 	}
 	if (!QFile::exists(shortcut)) {
 		return false;
@@ -166,9 +166,9 @@ bool processNewShortcuts(const QString &iconPath) {
 	}
 
 	const auto shortcuts = {
-		path + u"AyuGram Desktop/AyuGram.lnk"_q,
-		path + u"AyuGram/AyuGram.lnk"_q,
-		path + u"AyuGram.lnk"_q,
+		path + u"FreezGram Desktop/FreezGram.lnk"_q,
+		path + u"FreezGram/FreezGram.lnk"_q,
+		path + u"FreezGram.lnk"_q,
 	};
 	auto changed = false;
 	for (const auto &shortcut : shortcuts) {

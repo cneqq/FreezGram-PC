@@ -46,18 +46,18 @@ rpl::producer<TextWithEntities> Text() {
 		lt_gpl_link,
 		rpl::single(Ui::Text::Link(
 			"GNU GPL",
-			"https://github.com/Bush2021/ayugram/blob/dev/LICENSE")),
+			"https://github.com/cneqq/FreezGram-PC/blob/dev/LICENSE")),
 		lt_github_link,
 		rpl::single(Ui::Text::Link(
 			"GitHub",
-			"https://github.com/Bush2021/ayugram")),
+			"https://github.com/cneqq/FreezGram-PC")),
 		tr::marked);
 }
 
 } // namespace
 
 void AboutBox(not_null<Ui::GenericBox*> box, Window::SessionController* controller) {
-	box->setTitle(rpl::single(u"AyuGram Desktop"_q));
+	box->setTitle(rpl::single(AppName.utf16()));
 
 	auto layout = box->verticalLayout();
 
@@ -89,6 +89,13 @@ void AboutBox(not_null<Ui::GenericBox*> box, Window::SessionController* controll
 	};
 
 	addText(Text());
+	const auto russian = Lang::Id().startsWith(u"ru"_q);
+	addText(rpl::single(Ui::Text::Link(
+		russian ? u"Исходный проект FreezGram для Android"_q : u"Original FreezGram project for Android"_q,
+		u"https://github.com/cneqq/freezgram"_q)));
+	addText(rpl::single(Ui::Text::Link(
+		russian ? u"Форк AyuGram Desktop (Bush2021)"_q : u"Fork of AyuGram Desktop (Bush2021)"_q,
+		u"https://github.com/Bush2021/ayugram"_q)));
 
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	box->addLeftButton(
@@ -96,7 +103,7 @@ void AboutBox(not_null<Ui::GenericBox*> box, Window::SessionController* controll
 		[box]
 		{
 			box->closeBox();
-			File::OpenUrl("https://github.com/Bush2021/ayugram/releases");
+			File::OpenUrl("https://github.com/cneqq/FreezGram-PC/releases");
 		});
 
 	box->setWidth(st::aboutWidth);
@@ -122,7 +129,7 @@ QString telegramFaqLink() {
 namespace {
 
 [[nodiscard]] QString CurrentVersionText(bool withCommit) {
-	auto result = QString::fromLatin1(AppVersionStr);
+	auto result = QString::fromLatin1(FreezGramVersionStr);
 	if (Core::BuildIsCanary) {
 		result += Core::CanaryVersionSuffix();
 	} else if (cAlphaVersion()) {

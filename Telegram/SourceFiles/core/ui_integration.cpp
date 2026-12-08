@@ -536,7 +536,7 @@ bool UiIntegration::handleUrlClick(
 
 	const auto target = getLinkToOpen(url);
 	if (AyuUrlHandlers::IsUnsafeExternalUrl(target)) {
-		LOG(("AyuGram: Blocked opening unsafe url: %1").arg(target));
+		LOG(("FreezGram: Blocked opening unsafe url: %1").arg(target));
 		return true;
 	}
 

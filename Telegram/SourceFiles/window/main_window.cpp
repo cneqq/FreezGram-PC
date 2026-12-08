@@ -521,7 +521,6 @@ bool MainWindow::hideNoQuit() {
 	if (workMode == Mode::TrayOnly || workMode == Mode::WindowAndTray) {
 		if (minimizeToTray()) {
 			if (const auto controller = sessionController()) {
-				controller->closeNews();
 				controller->clearSectionStack();
 			}
 			return true;
@@ -541,7 +540,6 @@ bool MainWindow::hideNoQuit() {
 	controller().updateIsActiveBlur();
 	updateGlobalMenu();
 	if (const auto controller = sessionController()) {
-		controller->closeNews();
 		controller->clearSectionStack();
 	}
 	return true;
@@ -1002,7 +1000,7 @@ void MainWindow::updateTitle() {
 	const auto key = session ? session->activeChatCurrent() : Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
 	if (!thread || settings.hideChatName) {
-		const auto title = user.isEmpty() ? u"AyuGram"_q : user;
+		const auto title = user.isEmpty() ? u"FreezGram"_q : user;
 		setDialogTitle(title + added + suffix, thread);
 		return;
 	}

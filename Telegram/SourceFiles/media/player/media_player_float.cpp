@@ -60,7 +60,7 @@ bool RoundPainter::fillFrame(const QSize &size) {
 	const auto covered = media
 		&& media->ttlSeconds()
 		&& _item->isIncomingUnreadMedia()
-		&& !AyuSettings::getInstance().saveDeletedMessages();
+		&& !AyuSettings::getInstance().keepsDeletedMessages(_item->history()->peer);
 	const auto streamed = covered
 		? nullptr
 		: instance()->roundVideoStreamed(_item);

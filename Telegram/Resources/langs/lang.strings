@@ -9677,6 +9677,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_SpyEssentialsHeader" = "Spy essentials";
 "ayu_SaveDeletedMessages" = "Save Deleted Messages";
 "ayu_SaveMessagesHistory" = "Save Edits History";
+"lng_freezgram_spy_groups" = "Groups excluded from Spy";
+"lng_freezgram_spy_groups_about" = "Deleted messages and edits in the selected groups are no longer saved on any account.";
 "ayu_MessageSavingSaveMedia" = "Save Attachments";
 "ayu_MessageSavingSaveMediaHint" = "Configure chats & limits";
 "ayu_MessageSavingSaveMediaInPrivateChats" = "Private Chats";
@@ -9773,7 +9775,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_SettingsBackupImportAbout" = "The current settings are saved to {folder} first. FreezGram restarts after importing.";
 "ayu_SettingsBackupSkippedAccounts" = "Skipped because they are not logged in: {accounts}";
 "ayu_SettingsBackupExported" = "Settings exported.";
-"ayu_SettingsBackupInvalid" = "This file is not an FreezGram settings backup.";
+"ayu_SettingsBackupInvalid" = "This file is not a FreezGram settings backup.";
 "ayu_SettingsBackupImportFailed" = "Could not import the settings. Nothing was changed.";
 "ayu_SettingsBackupWriteFailed" = "Could not write the file.";
 "ayu_SelectBetween" = "Select Between";
@@ -10111,7 +10113,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_SessionInfoCalls" = "Accepts calls";
 "ayu_SessionInfoRegion" = "Region";
 "ayu_SettingsWatermark" = "FreezGram is based on AyuGram by Radolyn Labs.";
-"ayu_SettingsDescription" = "Telegram Desktop fork focused on customization and ToS-breaking features.";
+"ayu_SettingsDescription" = "Unofficial desktop client with appearance, privacy and message history settings.";
 "ayu_ConfirmationSticker" = "Do you want to send this sticker?";
 "ayu_ConfirmationGIF" = "Do you want to send this GIF?";
 "ayu_ConfirmationVoice" = "Do you want to send this voice message?";

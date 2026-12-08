@@ -312,7 +312,7 @@ jobs:
         run: |
           set OUT=%TBUILD%\%REPO_NAME%\out\%BUILD_CONFIG%
           mkdir artifact
-          move %OUT%\AyuGram.exe artifact\FreezGram.exe
+          move %OUT%\FreezGram.exe artifact\FreezGram.exe
           if errorlevel 1 exit /b 1
           xcopy %OUT%\modules artifact\modules\ /E /I /Y
 

@@ -287,15 +287,15 @@ jobs:
           xcodebuild -configuration Release -parallelizeTargets
 
           cd Release
-          macdeployqt AyuGram.app
-          codesign --remove-signature AyuGram.app
+          macdeployqt FreezGram.app
+          codesign --remove-signature FreezGram.app
 
       - name: Move artifact.
         if: env.ONLY_CACHE == 'false' && env.UPLOAD_ARTIFACT == 'true'
         run: |
           cd $REPO_NAME/build/Release
           mkdir -p artifact
-          mv AyuGram.app artifact/
+          mv FreezGram.app artifact/
 
       - uses: actions/upload-artifact@v7
         if: env.ONLY_CACHE == 'false' && env.UPLOAD_ARTIFACT == 'true'

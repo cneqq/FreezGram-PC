@@ -1,6 +1,6 @@
 # Fork Management
 
-FreezGram-PC forks `Bush2021/ayugram`, which builds on `AyuGram/AyuGramDesktop` and `telegramdesktop/tdesktop`.
+FreezGram-PC is the desktop companion to the original [FreezGram for Android](https://github.com/cneqq/freezgram) project. It forks `Bush2021/ayugram`, which builds on `AyuGram/AyuGramDesktop` and `telegramdesktop/tdesktop`.
 
 ## Remotes
 

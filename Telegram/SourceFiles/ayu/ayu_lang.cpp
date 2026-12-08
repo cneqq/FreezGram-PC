@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 // hard-coded languages
 std::map<QString, QString> langMapping = {
@@ -201,6 +202,10 @@ void AyuLanguage::fetchError(QNetworkReply::NetworkError e) {
 }
 
 void AyuLanguage::applyLanguageJson(QJsonDocument doc) {
+	static const auto upstreamName = QRegularExpression(
+		uR"((?<![@/\w])(?:AyuGram|АюГрам|АюГрама)(?![\w/]))"_q,
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::UseUnicodePropertiesOption);
 	const auto json = doc.object();
 	for (const QString &brokenKey : json.keys()) {
 		auto key = qsl("ayu_") + brokenKey;
@@ -219,6 +224,13 @@ void AyuLanguage::applyLanguageJson(QJsonDocument doc) {
 
 		if (key.endsWith("_PC")) {
 			key = key.replace("_PC", "");
+		}
+
+		if (key != u"ayu_SettingsWatermark"_q
+			&& key != u"ayu_SupporterPopup"_q
+			&& key != u"ayu_OfficialResourcePopup"_q
+			&& key != u"ayu_ExteraChatsAlert"_q) {
+			val.replace(upstreamName, u"FreezGram"_q);
 		}
 
 		if (val.contains(qsl("%1$d")) && !val.contains(qsl("%2$d"))) {

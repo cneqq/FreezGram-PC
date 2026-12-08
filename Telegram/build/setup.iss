@@ -2,7 +2,7 @@
 #define MyAppName "FreezGram Desktop"
 #define MyAppPublisher "FreezGram"
 #define MyAppURL "https://github.com/cneqq/FreezGram-PC"
-#define MyAppExeName "AyuGram.exe"
+#define MyAppExeName "FreezGram.exe"
 #define MyAppId "53F49750-6209-4FBF-9CA8-7A333C87D666"
 #define CurrentYear GetDateTimeString('yyyy','','')
 

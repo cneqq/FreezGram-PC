@@ -173,7 +173,7 @@ void ExportSettingsBox(
 			Core::App().getFileDialogParent(),
 			tr::ayu_SettingsBackupExport(tr::now),
 			BackupFilter(),
-			u"ayugram-settings-%1.json"_q.arg(
+			u"freezgram-settings-%1.json"_q.arg(
 				QDate::currentDate().toString(u"yyyyMMdd"_q)),
 			crl::guard(box, save));
 	});

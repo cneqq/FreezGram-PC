@@ -114,7 +114,7 @@ jobs:
         run: |
           cd $REPO_NAME/out/Release
           mkdir artifact
-          mv AyuGram.app artifact/FreezGram.app
+          mv FreezGram.app artifact/FreezGram.app
 
       - uses: actions/upload-artifact@v7
         if: env.ONLY_CACHE == 'false' && env.UPLOAD_ARTIFACT == 'true'

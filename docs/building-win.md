@@ -55,7 +55,7 @@ Go to ***BuildPath*\\tdesktop\\Telegram** and run
 
 * Open ***BuildPath*\\tdesktop\\out\\Telegram.slnx** in Visual Studio 2026
 * Select Telegram project and press Build > Build Telegram (Debug and Release configurations)
-* The result AyuGram.exe will be located in **D:\TBuild\tdesktop\out\Debug** (and **Release**)
+* The result FreezGram.exe will be located in **D:\TBuild\tdesktop\out\Debug** (and **Release**)
 
 ## Troubleshooting
 
