@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=AyuGram Desktop
-Comment=Desktop version of AyuGram - ToS breaking Telegram client
+Name=FreezGram Desktop
+Comment=Unofficial Telegram client for desktop
 TryExec=AyuGram
 Exec=env DESKTOPINTEGRATION=1 AyuGram -- %U
 Icon=com.ayugram.desktop
@@ -18,5 +18,5 @@ X-GNOME-SingleWindow=true
 
 [Desktop Action quit]
 Exec=AyuGram -quit
-Name=Quit AyuGram
+Name=Quit FreezGram
 Icon=application-exit

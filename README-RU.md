@@ -1,8 +1,10 @@
-# AyuGram
+# FreezGram-PC
 
-![AyuGram Лого](.github/AyuGram.png) ![AyuChan](.github/AyuChan.png)
+![Логотип FreezGram](.github/FreezGram.png)
 
 [ [English](README.md)  | Русский ]
+
+FreezGram — неофициальный клиент Telegram для ПК на основе [форка Bush2021](https://github.com/Bush2021/ayugram) и AyuGram Desktop.
 
 ## Функции и Фишки
 
@@ -15,7 +17,7 @@
 - Превью медиа и быстрая реакция при сильном нажатии на тачпад (macOS)
 - Улучшенный вид
 
-И многое другое. Посмотрите нашу [Документацию](https://docs.ayugram.one/desktop/) для более подробной информации.
+И многое другое. См. [документацию AyuGram](https://docs.ayugram.one/desktop/) для более подробной информации.
 
 <h3>
   <details>
@@ -34,7 +36,17 @@
   </details>
 </h3>
 
-## Установка
+## Установка FreezGram
+
+- Windows x64 — [сборки ветки dev](https://github.com/cneqq/FreezGram-PC/actions/workflows/win.yml). Скачайте артефакт **FreezGram x64 Ninja Multi-Config Debug** и распакуйте архив целиком.
+- macOS — [сборки для Apple silicon](https://github.com/cneqq/FreezGram-PC/actions/workflows/mac.yml).
+- Версионные сборки — [релизы FreezGram-PC](https://github.com/cneqq/FreezGram-PC/releases).
+
+Инструкции по сборке из исходников для [Windows](docs/building-win.md), [macOS](docs/building-mac.md) и [Linux](docs/building-linux.md).
+
+## Пакеты исходного проекта AyuGram
+
+Команды и ссылки ниже относятся к исходному проекту AyuGram.
 
 ### Windows
 
@@ -57,8 +69,7 @@ scoop install ayugram
 
 #### Сборка вручную
 
-Следуйте [официальному руководству](https://github.com/Bush2021/ayugram/blob/dev/docs/building-win-x64.md), если
-вы хотите собрать AyuGram сами.
+См. [инструкции исходного проекта](https://github.com/Bush2021/ayugram/blob/dev/docs/building-win.md).
 
 ### macOS
 
@@ -125,7 +136,7 @@ Flatpak: https://github.com/0FL01/AyuGramDesktop-flatpak
 
 ## Пожертвования
 
-Вам нравится использовать **AyuGram**? Оставьте нам чаевые!
+Поддержать исходный проект **AyuGram** можно на его странице пожертвований.
 
 [Здесь доступные варианты.](https://docs.ayugram.one/donate/)
 

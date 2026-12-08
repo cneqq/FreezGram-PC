@@ -14,9 +14,9 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I searched [open and closed issues](https://github.com/Bush2021/ayugram/issues?q=is%3Aissue) and found no request for this feature.
+        - label: I searched [open and closed issues](https://github.com/cneqq/FreezGram-PC/issues?q=is%3Aissue) and found no request for this feature.
           required: true
-        - label: I checked the latest release, including AyuGram Preferences and the experimental settings, and the feature does not exist yet.
+        - label: I checked the latest release, including FreezGram Preferences and the experimental settings, and the feature does not exist yet.
           required: true
         - label: This is not a question or a request for help.
           required: true

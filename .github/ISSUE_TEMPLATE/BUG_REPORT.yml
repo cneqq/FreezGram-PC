@@ -16,11 +16,11 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I use a build from this repository's [Releases](https://github.com/Bush2021/ayugram/releases) or [Actions](https://github.com/Bush2021/ayugram/actions), or I built it from this repository's source. Official AyuGram builds and third-party packages are not covered here.
+        - label: I use a build from this repository's [Releases](https://github.com/cneqq/FreezGram-PC/releases) or [Actions](https://github.com/cneqq/FreezGram-PC/actions), or I built it from this repository's source. Official AyuGram builds and third-party packages are not covered here.
           required: true
         - label: I reproduced the bug on the latest release or on a newer Actions build.
           required: true
-        - label: I searched [open and closed issues](https://github.com/Bush2021/ayugram/issues?q=is%3Aissue) and found no report of this bug.
+        - label: I searched [open and closed issues](https://github.com/cneqq/FreezGram-PC/issues?q=is%3Aissue) and found no report of this bug.
           required: true
         - label: This is one reproducible bug. It is not a question, a request for help, or a feature request.
           required: true
@@ -97,7 +97,7 @@ body:
     attributes:
       label: Steps to reproduce
       description: |
-        Start from a state anyone can reach. Name every relevant setting that differs from the default, including AyuGram Preferences, experimental settings, proxy, custom font, and theme.
+        Start from a state anyone can reach. Name every relevant setting that differs from the default, including FreezGram Preferences, experimental settings, proxy, custom font, and theme.
 
         For OpenAI translation, name the service, the model, and the endpoint type (Responses or Chat Completions). Never post the API key.
       placeholder: |

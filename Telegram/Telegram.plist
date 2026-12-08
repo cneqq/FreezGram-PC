@@ -130,6 +130,8 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>@output_name@</string>
+	<key>CFBundleDisplayName</key>
+	<string>FreezGram</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

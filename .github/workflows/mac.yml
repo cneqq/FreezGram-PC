@@ -92,7 +92,7 @@ jobs:
         if: env.ONLY_CACHE == 'false'
         run: |
           cd $REPO_NAME/Telegram
-          echo "ARTIFACT_NAME=AyuGram" >> $GITHUB_ENV
+          echo "ARTIFACT_NAME=FreezGram" >> $GITHUB_ENV
 
           ./configure.sh \
           -D CMAKE_CONFIGURATION_TYPES=Release \
@@ -114,7 +114,7 @@ jobs:
         run: |
           cd $REPO_NAME/out/Release
           mkdir artifact
-          mv AyuGram.app artifact/
+          mv AyuGram.app artifact/FreezGram.app
 
       - uses: actions/upload-artifact@v7
         if: env.ONLY_CACHE == 'false' && env.UPLOAD_ARTIFACT == 'true'

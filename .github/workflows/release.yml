@@ -191,12 +191,12 @@ jobs:
           mkdir release-assets
           download_artifact \
             "$MAC_RUN_ID" \
-            "AyuGram" \
-            "release-assets/AyuGram_v${RELEASE_LABEL}_macOS_arm64.zip"
+            "FreezGram" \
+            "release-assets/FreezGram_v${RELEASE_LABEL}_macOS_arm64.zip"
           download_artifact \
             "$WINDOWS_RUN_ID" \
-            "AyuGram x64 Ninja Multi-Config" \
-            "release-assets/AyuGram_v${RELEASE_LABEL}_windows_x64.zip"
+            "FreezGram x64 Ninja Multi-Config" \
+            "release-assets/FreezGram_v${RELEASE_LABEL}_windows_x64.zip"
 
           {
             echo

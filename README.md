@@ -1,19 +1,15 @@
-# AyuGram (Bush2021's fork)
+# FreezGram-PC
 
-![AyuGram Logo](.github/AyuGram.png)
-![AyuChan](.github/AyuChan.png)
+![FreezGram logo](.github/FreezGram.png)
 
 [ English | [Русский](README-RU.md) ]
 
-A personal fork of [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop),
-which is based on [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
-Bush2021 maintains this fork to bring in upstream changes promptly while keeping
-AyuGram features and adding features for personal use. Merge conflicts are resolved
-with those features in mind, and changes are built on GitHub Actions runners.
+FreezGram is an unofficial Telegram client for desktop based on
+[Bush2021's fork](https://github.com/Bush2021/ayugram), [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop),
+and [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
 
 Development builds are available from [Actions](#development-builds).
-[Releases](https://github.com/Bush2021/ayugram/releases) follow upstream version
-releases.
+Versioned packages are available from [Releases](https://github.com/cneqq/FreezGram-PC/releases).
 
 ## What this fork adds
 
@@ -61,14 +57,14 @@ you send or edit. Code, links, mentions, hashtags and custom emoji stay untouche
 Shows when a forwarded message was first sent at the end of its "Forwarded from" line,
 for example "Forwarded from Durov • Mar 12 at 14:30". The time in the corner of the
 bubble still shows when the message arrived in the chat. The original time includes
-seconds when Show Message Seconds is on. Turn it on in AyuGram's Chats settings, under
+seconds when Show Message Seconds is on. Turn it on in FreezGram's Chats settings, under
 Messages.
 
 ### Settings backup
 
-Export Settings and Import Settings on AyuGram's Other page save and restore one JSON
+Export Settings and Import Settings on FreezGram's Other page save and restore one JSON
 file. It holds the Telegram Desktop settings, experimental settings, keyboard
-shortcuts, the local settings of each logged-in account, AyuGram settings and message
+shortcuts, the local settings of each logged-in account, FreezGram settings and message
 filters. Window positions, devices, the download folder and the interface scale stay
 on the device. The API key and proxies are included only when you select them, as
 plain text. Importing first saves the current settings to `tdata/ayu_backups`, then
@@ -156,15 +152,15 @@ folder that belongs alongside the executable.
 
 | Build | Workflow and branch | Artifact |
 | --- | --- | --- |
-| Windows x64 | [Windows / dev](https://github.com/Bush2021/ayugram/actions/workflows/win.yml?query=branch%3Adev) | `AyuGram x64 Ninja Multi-Config` |
-| macOS, Apple silicon | [macOS / dev](https://github.com/Bush2021/ayugram/actions/workflows/mac.yml?query=branch%3Adev) | `AyuGram` |
+| Windows x64 | [Windows / dev](https://github.com/cneqq/FreezGram-PC/actions/workflows/win.yml?query=branch%3Adev) | `FreezGram x64 Ninja Multi-Config Debug` |
+| macOS, Apple silicon | [macOS / dev](https://github.com/cneqq/FreezGram-PC/actions/workflows/mac.yml?query=branch%3Adev) | `FreezGram` |
 
 Development builds can contain features added since the latest release. Artifacts
 expire, so use a recent successful run if an older download is unavailable.
 
 ### Releases
 
-Download versioned packages from [Releases](https://github.com/Bush2021/ayugram/releases).
+Download versioned packages from [Releases](https://github.com/cneqq/FreezGram-PC/releases).
 Windows packages have `_windows_x64` in their filenames, and macOS packages have
 `_macOS_arm64`. The macOS packages run on Apple silicon Macs with macOS 12 or later.
 Older releases also have a `_Qt6_win10+` Windows package; the `_windows_x64`
@@ -180,7 +176,6 @@ See the build instructions for [Windows](docs/building-win.md),
 
 For upstream AyuGram packages distributed through Winget, Scoop, Homebrew, or Linux
 package repositories, see the [upstream download instructions](https://github.com/AyuGram/AyuGramDesktop#downloads).
-The downloads for Bush2021's fork are the Actions artifacts and Releases linked above.
 
 ## Features inherited from AyuGram
 

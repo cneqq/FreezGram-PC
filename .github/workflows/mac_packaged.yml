@@ -268,9 +268,9 @@ jobs:
           if [ -n "${{ matrix.defines }}" ]; then
             DEFINE="-D ${{ matrix.defines }}=ON"
             echo Define from matrix: $DEFINE
-            echo "ARTIFACT_NAME=AyuGram ${{ matrix.defines }}" >> $GITHUB_ENV
+            echo "ARTIFACT_NAME=FreezGram ${{ matrix.defines }}" >> $GITHUB_ENV
           else
-            echo "ARTIFACT_NAME=AyuGram" >> $GITHUB_ENV
+            echo "ARTIFACT_NAME=FreezGram" >> $GITHUB_ENV
           fi
 
           cmake -Bbuild -GXcode . \

@@ -159,7 +159,7 @@ jobs:
       - name: Read configuration matrix.
         shell: bash
         run: |
-          ARTIFACT_NAME="AyuGram"
+          ARTIFACT_NAME="FreezGram"
 
           ARCH=""
           if [ -n "${{ matrix.arch }}" ]; then
@@ -312,7 +312,7 @@ jobs:
         run: |
           set OUT=%TBUILD%\%REPO_NAME%\out\%BUILD_CONFIG%
           mkdir artifact
-          move %OUT%\AyuGram.exe artifact/
+          move %OUT%\AyuGram.exe artifact\FreezGram.exe
           if errorlevel 1 exit /b 1
           xcopy %OUT%\modules artifact\modules\ /E /I /Y
 
