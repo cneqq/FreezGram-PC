@@ -11,6 +11,10 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: windows-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
 
   windows:
@@ -25,6 +29,8 @@ jobs:
     env:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: ${{ inputs.only_libs && 'true' || 'false' }}
+      BUILD_CONFIG: ${{ github.event_name == 'push' && 'Debug' || 'Release' }}
+      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && '-debug' || '' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -123,8 +129,10 @@ jobs:
             !${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\*
             !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-workspace-libs-${{ env.CACHE_KEY }}
-          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-workspace-libs-
+          key: ${{ runner.OS }}-${{ matrix.arch }}-workspace${{ env.LIBRARY_CACHE_SUFFIX }}-libs-${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ runner.OS }}-${{ matrix.arch }}-workspace${{ env.LIBRARY_CACHE_SUFFIX }}-libs-
+            ${{ env.BUILD_CONFIG == 'Debug' && format('{0}-{1}-workspace-libs-', runner.os, matrix.arch) || '' }}
 
       - name: Qt cache.
         id: cache-qt
@@ -133,8 +141,8 @@ jobs:
           path: |
             ${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-workspace-qt-${{ env.CACHE_KEY }}
-          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-workspace-qt-
+          key: ${{ runner.OS }}-${{ matrix.arch }}-workspace${{ env.LIBRARY_CACHE_SUFFIX }}-qt-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-workspace${{ env.LIBRARY_CACHE_SUFFIX }}-qt-
 
       - name: Libraries.
         env:
@@ -145,7 +153,8 @@ jobs:
           rem Older caches lost these Rust sources to the prune; rebuild their stages.
           for %%s in (tinyasr tinylid) do if not exist "%LibrariesPath%\%%s\Cargo.toml" del /q "%LibrariesPath%\cache_keys\%%s" 2>nul
           cd %TBUILD%
-          %REPO_NAME%\Telegram\build\prepare\win.bat silent skip-debug
+          if "%BUILD_CONFIG%"=="Release" set "SKIP_DEBUG=skip-debug"
+          call %REPO_NAME%\Telegram\build\prepare\win.bat silent %SKIP_DEBUG%
 
       - name: Read configuration matrix.
         shell: bash
@@ -173,14 +182,9 @@ jobs:
           [ -n "$GENERATOR" ] && ARCH=""
           echo "TDESKTOP_BUILD_ARCH=$ARCH" >> $GITHUB_ENV
 
-          DEFINE=""
-          if [ -n "${{ matrix.defines }}" ]; then
-            DEFINE="-D ${{ matrix.defines }}=ON"
-            echo "Define from matrix: $DEFINE"
-            ARTIFACT_NAME="${ARTIFACT_NAME} ${{ matrix.defines }}"
+          if [ "$BUILD_CONFIG" = Debug ]; then
+            ARTIFACT_NAME="${ARTIFACT_NAME} Debug"
           fi
-          echo "TDESKTOP_BUILD_DEFINE=$DEFINE" >> $GITHUB_ENV
-
           echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> $GITHUB_ENV
 
       - name: Free up some disk space.
@@ -223,6 +227,43 @@ jobs:
           maximum-size: 32GB
           disk-root: "D:"
 
+      - name: Restore Debug compiler cache.
+        if: env.BUILD_CONFIG == 'Debug'
+        id: debug-compiler-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}\freezgram-ccache
+          key: ${{ runner.os }}-${{ matrix.arch }}-debug-ccache-4.14.4-v1-${{ env.CACHE_KEY }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ matrix.arch }}-debug-ccache-4.14.4-v1-${{ env.CACHE_KEY }}-
+
+      - name: Configure Debug compiler cache.
+        if: env.BUILD_CONFIG == 'Debug'
+        id: configure-debug-compiler-cache
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'ccache-4.14.4.zip'
+          $bin = Join-Path $env:RUNNER_TEMP 'ccache-bin'
+          Invoke-WebRequest 'https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine 'e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e') {
+            throw 'Unexpected ccache archive SHA-256.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $bin
+          $ccache = Get-ChildItem -LiteralPath $bin -Recurse -File -Filter 'ccache.exe' | Select-Object -First 1
+          if (!$ccache) { throw 'ccache.exe is missing from the archive.' }
+          $ccache.DirectoryName >> $env:GITHUB_PATH
+          $env:CCACHE_DIR = Join-Path $env:RUNNER_TEMP 'freezgram-ccache'
+          & $ccache.FullName --zero-stats
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @"
+          CCACHE_DIR=$env:CCACHE_DIR
+          CCACHE_MAXSIZE=3G
+          CCACHE_COMPILERCHECK=content
+          CCACHE_DEPEND=true
+          CCACHE_SLOPPINESS=time_macros
+          CMAKE_C_COMPILER_LAUNCHER=ccache
+          CMAKE_CXX_COMPILER_LAUNCHER=ccache
+          "@ >> $env:GITHUB_ENV
+
       - name: Mask the inherited API hash in build logs.
         if: env.ONLY_CACHE == 'false'
         shell: pwsh
@@ -248,17 +289,31 @@ jobs:
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
           -D CMAKE_POLICY_DEFAULT_CMP0218=OLD ^
           -D "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=" ^
-          -D DESKTOP_APP_NO_PDB=ON ^
-          %TDESKTOP_BUILD_DEFINE%
+          -D DESKTOP_APP_NO_PDB=ON
+          if errorlevel 1 exit /b 1
 
-          cmake --build ..\out --config Release --parallel
+          if "%BUILD_CONFIG%"=="Debug" set "APP_TARGET=--target Telegram"
+          cmake --build ..\out --config %BUILD_CONFIG% %APP_TARGET% --parallel
+
+      - name: Debug compiler cache statistics.
+        if: env.BUILD_CONFIG == 'Debug' && !cancelled() && steps.configure-debug-compiler-cache.outcome == 'success'
+        shell: pwsh
+        run: ccache --show-stats
+
+      - name: Save Debug compiler cache.
+        if: env.BUILD_CONFIG == 'Debug' && steps.debug-compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}\freezgram-ccache
+          key: ${{ steps.debug-compiler-cache.outputs.cache-primary-key }}
 
       - name: Move artifact.
         if: env.ONLY_CACHE == 'false' && ((env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly'))
         run: |
-          set OUT=%TBUILD%\%REPO_NAME%\out\Release
+          set OUT=%TBUILD%\%REPO_NAME%\out\%BUILD_CONFIG%
           mkdir artifact
           move %OUT%\AyuGram.exe artifact/
+          if errorlevel 1 exit /b 1
           xcopy %OUT%\modules artifact\modules\ /E /I /Y
 
       - uses: actions/upload-artifact@v7
