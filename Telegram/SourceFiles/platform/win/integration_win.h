@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/platform/win/base_windows_winrt.h"
 #include "base/timer.h"
 #include "platform/platform_integration.h"
+#include "rpl/event_stream.h"
 
 #include <QAbstractNativeEventFilter>
 
@@ -27,6 +28,7 @@ public:
 	void init() override;
 
 	[[nodiscard]] ITaskbarList3 *taskbarList() const;
+	[[nodiscard]] rpl::producer<HWND> taskbarButtonCreated() const;
 
 	[[nodiscard]] static WindowsIntegration &Instance();
 
@@ -59,6 +61,7 @@ private:
 	PowerState _powerState = PowerState::Awake;
 	base::Timer _powerBroadcastTimer;
 	winrt::com_ptr<ITaskbarList3> _taskbarList;
+	rpl::event_stream<HWND> _taskbarButtonCreated;
 	winrt::com_ptr<ICustomDestinationList> _jumpList;
 	std::unique_ptr<TaskbarButtons> _taskbarButtons;
 

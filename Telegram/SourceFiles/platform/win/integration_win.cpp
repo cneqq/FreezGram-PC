@@ -64,6 +64,10 @@ ITaskbarList3 *WindowsIntegration::taskbarList() const {
 	return _taskbarList.get();
 }
 
+rpl::producer<HWND> WindowsIntegration::taskbarButtonCreated() const {
+	return _taskbarButtonCreated.events();
+}
+
 WindowsIntegration &WindowsIntegration::Instance() {
 	return static_cast<WindowsIntegration&>(Integration::Instance());
 }
@@ -186,6 +190,7 @@ bool WindowsIntegration::processEvent(
 		}
 		if (_taskbarList) {
 			setupTaskbarButtons(hWnd);
+			_taskbarButtonCreated.fire_copy(hWnd);
 		}
 	}
 

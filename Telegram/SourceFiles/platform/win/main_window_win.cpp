@@ -113,6 +113,12 @@ private:
 	return nullptr;
 }
 
+void DestroyNativeIcon(HICON icon) {
+	if (icon) {
+		DestroyIcon(icon);
+	}
+}
+
 void UpdateTaskbarRelaunchIcon(HWND hWnd) {
 	auto propertyStore = ComPtr<IPropertyStore>();
 	auto hr = SHGetPropertyStoreForWindow(
@@ -122,15 +128,26 @@ void UpdateTaskbarRelaunchIcon(HWND hWnd) {
 		return;
 	}
 
+	auto changed = false;
 	const auto setString = [&](
 			const PROPERTYKEY &key,
 			const std::wstring &value) {
 		auto prop = PROPVARIANT();
+		hr = propertyStore->GetValue(key, &prop);
+		const auto same = SUCCEEDED(hr)
+			&& prop.vt == VT_LPWSTR
+			&& prop.pwszVal
+			&& value == prop.pwszVal;
+		PropVariantClear(&prop);
+		if (same) {
+			return;
+		}
 		hr = InitPropVariantFromString(value.c_str(), &prop);
 		if (!SUCCEEDED(hr)) {
 			return;
 		}
 		hr = propertyStore->SetValue(key, prop);
+		changed |= SUCCEEDED(hr);
 		PropVariantClear(&prop);
 	};
 
@@ -139,7 +156,9 @@ void UpdateTaskbarRelaunchIcon(HWND hWnd) {
 		PKEY_AppUserModel_RelaunchIconResource,
 		QDir::toNativeSeparators(AyuAssets::appIcoPath()).toStdWString()
 			+ L",0");
-	propertyStore->Commit();
+	if (changed) {
+		propertyStore->Commit();
+	}
 }
 
 struct RealSize {
@@ -374,8 +393,28 @@ struct MainWindow::Private {
 	explicit Private(not_null<MainWindow*> window) : filter(window) {
 	}
 
+	struct IconState {
+		QString name;
+		QSize small;
+		QSize big;
+		QColor background;
+		QColor foreground;
+		QString description;
+		qreal scale = 1.;
+		int counter = 0;
+		bool supportMode = false;
+		bool hasOverlay = false;
+
+		[[nodiscard]] int bigCounter() const {
+			return hasOverlay ? 0 : counter;
+		}
+
+		friend bool operator==(const IconState &, const IconState &) = default;
+	};
+
 	EventFilter filter;
 	ComPtr<ViewManagement::IUIViewSettings> viewSettings;
+	std::optional<IconState> icons;
 };
 
 MainWindow::BitmapPointer::BitmapPointer(HBITMAP value) : _value(value) {
@@ -554,7 +593,7 @@ void MainWindow::forceIconRefresh() {
 	refresher->raise();
 	refresher->activateWindow();
 
-	updateTaskbarAndIconCounters();
+	updateTaskbarAndIconCounters(true);
 }
 
 void MainWindow::workmodeUpdated(Core::Settings::WorkMode mode) {
@@ -617,6 +656,9 @@ bool MainWindow::nativeEvent(
 			Core::Sandbox::Instance().customEnterFromEventLoop([&] {
 				imeCompositionStartReceived();
 			});
+		} else if (msg->message == WM_DPICHANGED
+			|| msg->message == WM_DISPLAYCHANGE) {
+			InvokeQueued(this, [=] { updateTaskbarAndIconCounters(); });
 		}
 	}
 	return false;
@@ -635,58 +677,95 @@ void MainWindow::unreadCounterChangedHook() {
 	updateTaskbarAndIconCounters();
 }
 
-void MainWindow::updateTaskbarAndIconCounters() {
+void MainWindow::updateTaskbarAndIconCounters(bool restoreShell) {
+	if (!_hWnd) {
+		return;
+	}
 	const auto &settings = AyuSettings::getInstance();
-
 	const auto counter = settings.hideNotificationBadge()
 		? 0
 		: Core::App().domain().unmutedUnreadBadge();
 	const auto controller = sessionController();
 	const auto session = controller ? &controller->session() : nullptr;
+	const auto taskbarList = WindowsIntegration::Instance().taskbarList();
+	const auto colors = Tray::CounterLayerArgs(16, counter, false);
+	const auto state = Private::IconState{
+		.name = settings.appIcon(),
+		.small = QSize(
+			GetSystemMetrics(SM_CXSMICON),
+			GetSystemMetrics(SM_CYSMICON)),
+		.big = QSize(
+			GetSystemMetrics(SM_CXICON),
+			GetSystemMetrics(SM_CYICON)),
+		.background = counter ? colors.bg.value()->c : QColor(),
+		.foreground = counter ? colors.fg.value()->c : QColor(),
+		.description = (taskbarList && counter > 0)
+			? tr::lng_unread_bar(tr::now, lt_count, counter)
+			: QString(),
+		.scale = devicePixelRatioF(),
+		.counter = counter,
+		.supportMode = session && session->supportMode(),
+		.hasOverlay = (taskbarList != nullptr),
+	};
+	if (!restoreShell && _private->icons == state) {
+		return;
+	}
+	const auto previous = std::exchange(_private->icons, state);
+	const auto was = previous.value_or(Private::IconState());
+	const auto logoChanged = !previous || was.name != state.name;
+	const auto scaleChanged = !previous || was.scale != state.scale;
+	const auto smallSizeChanged = scaleChanged || was.small != state.small;
+	const auto bigSizeChanged = scaleChanged || was.big != state.big;
+	const auto baseChanged = logoChanged || was.supportMode != state.supportMode;
+	const auto colorsChanged = (was.background != state.background)
+		|| (was.foreground != state.foreground);
+	const auto counterChanged = (was.counter != counter) || colorsChanged;
+	const auto bigCounter = state.bigCounter();
+	const auto smallChanged = baseChanged || smallSizeChanged || counterChanged;
+	const auto bigChanged = baseChanged
+		|| bigSizeChanged
+		|| was.bigCounter() != bigCounter
+		|| (bigCounter && colorsChanged);
+	const auto overlayChanged = !previous
+		|| was.hasOverlay != state.hasOverlay
+		|| (taskbarList && (smallSizeChanged || counterChanged));
 
-	const auto iconSizeSmall = QSize(
-		GetSystemMetrics(SM_CXSMICON),
-		GetSystemMetrics(SM_CYSMICON));
-	const auto iconSizeBig = QSize(
-		GetSystemMetrics(SM_CXICON),
-		GetSystemMetrics(SM_CYICON));
-	const auto supportMode = session && session->supportMode();
-	UpdateTaskbarRelaunchIcon(_hWnd);
+	if (logoChanged) {
+		AyuAssets::currentAppLogo();
+	}
+	if (logoChanged || restoreShell) {
+		UpdateTaskbarRelaunchIcon(_hWnd);
+	}
 
-	auto iconSmallPixmap16 = Tray::IconWithCounter(
-		Tray::CounterLayerArgs(16, counter, false),
-		true,
-		false,
-		supportMode);
-	auto iconSmallPixmap32 = Tray::IconWithCounter(
-		Tray::CounterLayerArgs(32, counter, false),
-		true,
-		false,
-		supportMode);
-	QIcon iconSmall, iconBig;
-	iconSmall.addPixmap(iconSmallPixmap16);
-	iconSmall.addPixmap(iconSmallPixmap32);
-	const auto integration = &Platform::WindowsIntegration::Instance();
-	const auto taskbarList = integration->taskbarList();
-	const auto bigCounter = taskbarList ? 0 : counter;
-	iconBig.addPixmap(Tray::IconWithCounter(
-		Tray::CounterLayerArgs(32, bigCounter, false),
-		false,
-		false,
-		supportMode));
-	iconBig.addPixmap(Tray::IconWithCounter(
-		Tray::CounterLayerArgs(64, bigCounter, false),
-		false,
-		false,
-		supportMode));
+	const auto makeIcon = [&](QSize size, int firstSize, int count, bool small) {
+		auto icon = QIcon();
+		for (const auto width : { firstSize, firstSize * 2 }) {
+			icon.addPixmap(Tray::IconWithCounter(
+				Tray::CounterLayerArgs(width, count, false),
+				small,
+				false,
+				state.supportMode));
+		}
+		return NativeIcon(icon, size);
+	};
+	const auto oldSmall = smallChanged
+		? std::exchange(_iconSmall, makeIcon(state.small, 16, counter, true))
+		: nullptr;
+	const auto oldBig = bigChanged
+		? std::exchange(_iconBig, makeIcon(state.big, 32, bigCounter, false))
+		: nullptr;
+	if (smallChanged || restoreShell) {
+		SendMessage(_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)_iconSmall);
+	}
+	if (bigChanged || (smallChanged && !_iconBig) || restoreShell) {
+		SendMessage(_hWnd, WM_SETICON, ICON_BIG, (LPARAM)(_iconBig ? _iconBig : _iconSmall));
+	}
+	DestroyNativeIcon(oldSmall);
+	DestroyNativeIcon(oldBig);
 
-	destroyCachedIcons();
-	_iconSmall = NativeIcon(iconSmall, iconSizeSmall);
-	_iconBig = NativeIcon(iconBig, iconSizeBig);
-	SendMessage(_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)_iconSmall);
-	SendMessage(_hWnd, WM_SETICON, ICON_BIG, (LPARAM)(_iconBig ? _iconBig : _iconSmall));
-	if (taskbarList) {
-		if (counter > 0) {
+	if (overlayChanged) {
+		DestroyNativeIcon(std::exchange(_iconOverlay, nullptr));
+		if (taskbarList && counter > 0) {
 			const auto pixmap = [&](int size) {
 				return Ui::PixmapFromImage(Window::GenerateCounterLayer(
 					Tray::CounterLayerArgs(size, counter, false)));
@@ -694,14 +773,21 @@ void MainWindow::updateTaskbarAndIconCounters() {
 			QIcon iconOverlay;
 			iconOverlay.addPixmap(pixmap(16));
 			iconOverlay.addPixmap(pixmap(32));
-			_iconOverlay = NativeIcon(iconOverlay, iconSizeSmall);
+			_iconOverlay = NativeIcon(iconOverlay, state.small);
 		}
-		const auto description = (counter > 0)
-			? tr::lng_unread_bar(tr::now, lt_count, counter).toStdWString()
-			: std::wstring();
-		taskbarList->SetOverlayIcon(_hWnd, _iconOverlay, description.c_str());
 	}
-	SetWindowPos(_hWnd, 0, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	if (taskbarList
+		&& (overlayChanged || restoreShell || was.description != state.description)) {
+		taskbarList->SetOverlayIcon(
+			_hWnd,
+			_iconOverlay,
+			state.description.toStdWString().c_str());
+	}
+	if (baseChanged || smallSizeChanged || bigSizeChanged || restoreShell) {
+		SetWindowPos(
+			_hWnd, nullptr, 0, 0, 0, 0,
+			SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	}
 }
 
 void MainWindow::initHook() {
@@ -711,6 +797,19 @@ void MainWindow::initHook() {
 	}
 
 	WTSRegisterSessionNotification(_hWnd, NOTIFY_FOR_THIS_SESSION);
+
+	WindowsIntegration::Instance().taskbarButtonCreated(
+	) | rpl::on_next([=](HWND window) {
+		if (window == _hWnd) {
+			InvokeQueued(this, [=] { updateTaskbarAndIconCounters(true); });
+		}
+	}, lifetime());
+	rpl::merge(
+		style::PaletteChanged(),
+		Lang::Updated()
+	) | rpl::on_next([=] {
+		updateTaskbarAndIconCounters();
+	}, lifetime());
 
 	using namespace base::Platform;
 	auto factory = ComPtr<IUIViewSettingsInterop>();
@@ -828,15 +927,9 @@ HWND MainWindow::psHwnd() const {
 }
 
 void MainWindow::destroyCachedIcons() {
-	const auto destroy = [](HICON &icon) {
-		if (icon) {
-			DestroyIcon(icon);
-			icon = nullptr;
-		}
-	};
-	destroy(_iconBig);
-	destroy(_iconSmall);
-	destroy(_iconOverlay);
+	DestroyNativeIcon(std::exchange(_iconBig, nullptr));
+	DestroyNativeIcon(std::exchange(_iconSmall, nullptr));
+	DestroyNativeIcon(std::exchange(_iconOverlay, nullptr));
 }
 
 MainWindow::~MainWindow() {

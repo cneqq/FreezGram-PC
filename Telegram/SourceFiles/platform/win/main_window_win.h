@@ -76,7 +76,7 @@ private:
 
 	void setupNativeWindowFrame();
 	void setupPreviewPasscodeLock();
-	void updateTaskbarAndIconCounters();
+	void updateTaskbarAndIconCounters(bool restoreShell = false);
 	void validateWindowTheme(bool native, bool night);
 
 	void forceIconRefresh();
