@@ -171,9 +171,11 @@ void MainList::unreadEntryChanged(
 void MainList::updateCloudUnread(const MTPDdialogFolder &data) {
 	const auto notifier = unreadStateChangeNotifier(!loaded());
 
-	_cloudUnreadState.messages = data.vunread_muted_messages_count().v
+	_cloudUnreadState.messagesMuted = data.vunread_muted_messages_count().v;
+	_cloudUnreadState.chatsMuted = data.vunread_muted_peers_count().v;
+	_cloudUnreadState.messages = _cloudUnreadState.messagesMuted
 		+ data.vunread_unmuted_messages_count().v;
-	_cloudUnreadState.chats = data.vunread_muted_peers_count().v
+	_cloudUnreadState.chats = _cloudUnreadState.chatsMuted
 		+ data.vunread_unmuted_peers_count().v;
 	finalizeCloudUnread();
 
@@ -185,15 +187,21 @@ bool MainList::cloudUnreadKnown() const {
 }
 
 void MainList::finalizeCloudUnread() {
-	// Cloud state for archive folder always counts everything as muted.
-	_cloudUnreadState.messagesMuted = _cloudUnreadState.messages;
-	_cloudUnreadState.chatsMuted = _cloudUnreadState.chats;
-
 	// We don't know the real value of marked chats counts in cloud unread.
 	_cloudUnreadState.marksMuted = _cloudUnreadState.marks = 0;
 }
 
 UnreadState MainList::unreadState() const {
+	auto result = unreadStateWithChatMute();
+	if (_allAreMuted) {
+		result.messagesMuted = result.messages;
+		result.chatsMuted = result.chats;
+		result.marksMuted = result.marks;
+	}
+	return result;
+}
+
+UnreadState MainList::unreadStateWithChatMute() const {
 	const auto useCloudState = _cloudUnreadState.known && !loaded();
 	auto result = useCloudState ? _cloudUnreadState : _unreadState;
 
@@ -201,11 +209,6 @@ UnreadState MainList::unreadState() const {
 	if (useCloudState) {
 		result.marks = _unreadState.marks;
 		result.marksMuted = _unreadState.marksMuted;
-	}
-	if (_allAreMuted) {
-		result.messagesMuted = result.messages;
-		result.chatsMuted = result.chats;
-		result.marksMuted = result.marks;
 	}
 #ifdef Q_OS_WIN
 	[[maybe_unused]] volatile auto touch = 0

@@ -299,6 +299,16 @@ int Domain::unreadBadge() const {
 	return _unreadBadge;
 }
 
+int Domain::unmutedUnreadBadge() const {
+	auto result = 0;
+	for (const auto &[index, account] : _accounts) {
+		if (const auto session = account->maybeSession()) {
+			result += session->data().unmutedUnreadBadge();
+		}
+	}
+	return result;
+}
+
 bool Domain::unreadBadgeMuted() const {
 	return _unreadBadgeMuted;
 }

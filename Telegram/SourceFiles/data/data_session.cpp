@@ -3787,7 +3787,17 @@ HistoryItem *Session::addNewMessage(
 }
 
 int Session::unreadBadge() const {
-	return computeUnreadBadge(_chatsList.unreadState());
+	return computeUnreadBadge(
+		_chatsList.unreadState(),
+		Core::App().settings().includeMutedCounter());
+}
+
+int Session::unmutedUnreadBadge() const {
+	const auto main = computeUnreadBadge(_chatsList.unreadState(), false);
+	const auto archive = folderLoaded(Folder::kId);
+	return main + (archive
+		? computeUnreadBadge(archive->chatsList()->unreadStateWithChatMute(), false)
+		: 0);
 }
 
 int Session::unreadWithMentionsBadge() const {
@@ -3795,7 +3805,9 @@ int Session::unreadWithMentionsBadge() const {
 	if (state.mentions) {
 		state.messages -= state.mentions;
 	}
-	return computeUnreadBadge(state) + state.mentions;
+	return computeUnreadBadge(
+		state,
+		Core::App().settings().includeMutedCounter()) + state.mentions;
 }
 
 bool Session::unreadBadgeMuted() const {
@@ -3811,7 +3823,9 @@ int Session::unreadBadgeIgnoreOne(Dialogs::Key key) const {
 	const auto remove = (key && key.entry()->inChatList())
 		? key.entry()->chatListUnreadState()
 		: Dialogs::UnreadState();
-	return computeUnreadBadge(_chatsList.unreadState() - remove);
+	return computeUnreadBadge(
+		_chatsList.unreadState() - remove,
+		Core::App().settings().includeMutedCounter());
 }
 
 bool Session::unreadBadgeMutedIgnoreOne(Dialogs::Key key) const {
@@ -3850,12 +3864,13 @@ auto Session::sublistReadTillUpdates() const
 	return _sublistReadTillUpdates.events();
 }
 
-int Session::computeUnreadBadge(const Dialogs::UnreadState &state) const {
-	const auto all = Core::App().settings().includeMutedCounter();
-	return std::max(state.marks - (all ? 0 : state.marksMuted), 0)
+int Session::computeUnreadBadge(
+		const Dialogs::UnreadState &state,
+		bool includeMuted) const {
+	return std::max(state.marks - (includeMuted ? 0 : state.marksMuted), 0)
 		+ (Core::App().settings().countUnreadMessages()
-			? std::max(state.messages - (all ? 0 : state.messagesMuted), 0)
-			: std::max(state.chats - (all ? 0 : state.chatsMuted), 0));
+			? std::max(state.messages - (includeMuted ? 0 : state.messagesMuted), 0)
+			: std::max(state.chats - (includeMuted ? 0 : state.chatsMuted), 0));
 }
 
 bool Session::computeUnreadBadgeMuted(

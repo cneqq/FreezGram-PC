@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager.h"
 #include "window/window_session_controller.h"
 #include "mainwindow.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "base/crc32hash.h"
 #include "base/platform/win/base_windows_wrl.h"
@@ -637,8 +638,9 @@ void MainWindow::unreadCounterChangedHook() {
 void MainWindow::updateTaskbarAndIconCounters() {
 	const auto &settings = AyuSettings::getInstance();
 
-	const auto counter = settings.hideNotificationBadge() ? 0 : Core::App().unreadBadge();
-	const auto muted = settings.hideNotificationBadge() ? 0 : Core::App().unreadBadgeMuted();
+	const auto counter = settings.hideNotificationBadge()
+		? 0
+		: Core::App().domain().unmutedUnreadBadge();
 	const auto controller = sessionController();
 	const auto session = controller ? &controller->session() : nullptr;
 
@@ -652,12 +654,12 @@ void MainWindow::updateTaskbarAndIconCounters() {
 	UpdateTaskbarRelaunchIcon(_hWnd);
 
 	auto iconSmallPixmap16 = Tray::IconWithCounter(
-		Tray::CounterLayerArgs(16, counter, muted),
+		Tray::CounterLayerArgs(16, counter, false),
 		true,
 		false,
 		supportMode);
 	auto iconSmallPixmap32 = Tray::IconWithCounter(
-		Tray::CounterLayerArgs(32, counter, muted),
+		Tray::CounterLayerArgs(32, counter, false),
 		true,
 		false,
 		supportMode);
@@ -668,12 +670,12 @@ void MainWindow::updateTaskbarAndIconCounters() {
 	const auto taskbarList = integration->taskbarList();
 	const auto bigCounter = taskbarList ? 0 : counter;
 	iconBig.addPixmap(Tray::IconWithCounter(
-		Tray::CounterLayerArgs(32, bigCounter, muted),
+		Tray::CounterLayerArgs(32, bigCounter, false),
 		false,
 		false,
 		supportMode));
 	iconBig.addPixmap(Tray::IconWithCounter(
-		Tray::CounterLayerArgs(64, bigCounter, muted),
+		Tray::CounterLayerArgs(64, bigCounter, false),
 		false,
 		false,
 		supportMode));
@@ -687,7 +689,7 @@ void MainWindow::updateTaskbarAndIconCounters() {
 		if (counter > 0) {
 			const auto pixmap = [&](int size) {
 				return Ui::PixmapFromImage(Window::GenerateCounterLayer(
-					Tray::CounterLayerArgs(size, counter, muted)));
+					Tray::CounterLayerArgs(size, counter, false)));
 			};
 			QIcon iconOverlay;
 			iconOverlay.addPixmap(pixmap(16));

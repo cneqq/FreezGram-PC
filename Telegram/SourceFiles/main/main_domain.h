@@ -91,6 +91,7 @@ public:
 	[[nodiscard]] rpl::producer<Session*> activeSessionChanges() const;
 
 	[[nodiscard]] int unreadBadge() const;
+	[[nodiscard]] int unmutedUnreadBadge() const;
 	[[nodiscard]] bool unreadBadgeMuted() const;
 	[[nodiscard]] rpl::producer<> unreadBadgeChanges() const;
 	void notifyUnreadBadgeChanged();

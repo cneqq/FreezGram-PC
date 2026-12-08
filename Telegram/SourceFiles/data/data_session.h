@@ -688,6 +688,7 @@ public:
 		NewMessageType type);
 
 	[[nodiscard]] int unreadBadge() const;
+	[[nodiscard]] int unmutedUnreadBadge() const;
 	[[nodiscard]] int unreadWithMentionsBadge() const;
 	[[nodiscard]] bool unreadBadgeMuted() const;
 	[[nodiscard]] bool unreadWithMentionsBadgeMuted() const;
@@ -1063,7 +1064,9 @@ private:
 	void scheduleNextFormattedDateUpdate();
 	void checkFormattedDateUpdates();
 
-	int computeUnreadBadge(const Dialogs::UnreadState &state) const;
+	int computeUnreadBadge(
+		const Dialogs::UnreadState &state,
+		bool includeMuted) const;
 	bool computeUnreadBadgeMuted(const Dialogs::UnreadState &state) const;
 
 	void applyDialog(Folder *requestFolder, const MTPDdialog &data);
