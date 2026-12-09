@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peers/edit_peer_permissions_box.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "settings/settings_common.h"
 #include "ui/layers/generic_box.h"
@@ -114,6 +115,28 @@ void PowerSavingBox(
 		}));
 	}
 
+	Ui::AddSkip(container);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container);
+	const auto &language = Lang::GetInstance();
+	const auto russian = language.id() == u"ru"_q
+		|| language.baseId() == u"ru"_q;
+	const auto background = container->add(object_ptr<Ui::SettingsButton>(
+		container,
+		russian
+			? rpl::single(u"Экономить ресурсы при сворачивании"_q)
+			: tr::lng_freezgram_power_background(),
+		st::powerSavingButtonNoIcon
+	))->toggleOn(rpl::single(Core::App().settings().readPref<bool>(
+		PowerSaving::kBackgroundSavingPref)));
+	Ui::AddSkip(container);
+	Ui::AddDividerText(
+		container,
+		russian
+			? rpl::single(u"Приостанавливать анимации и автопроигрывание, "
+				u"когда все окна чатов свёрнуты или скрыты."_q)
+			: tr::lng_freezgram_power_background_about());
+
 	box->addButton(tr::lng_settings_save(), [=, collect = getResult] {
 		const auto ignore = automatic
 			? !automatic->toggled()
@@ -123,6 +146,10 @@ void PowerSavingBox(
 			Set(PowerSaving::kAll & ~collect());
 		}
 		Core::App().settings().setIgnoreBatterySavingValue(ignore);
+		Core::App().settings().writePref<bool>(
+			PowerSaving::kBackgroundSavingPref,
+			background->toggled());
+		PowerSaving::SetBackgroundEnabled(background->toggled());
 		Core::App().saveSettingsDelayed();
 		box->closeBox();
 	});

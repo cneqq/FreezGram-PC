@@ -164,8 +164,10 @@ struct Gif::Streamed {
 	Streamed(
 		not_null<DocumentData*> chosen,
 		std::shared_ptr<::Media::Streaming::Document> shared,
-		Fn<void()> waitingCallback);
+		Fn<void()> waitingCallback,
+		bool autoplay);
 	const not_null<DocumentData*> chosen;
+	const bool autoplay;
 	::Media::Streaming::Instance instance;
 	::Media::Streaming::FrameRequest frozenRequest;
 	QImage frozenFrame;
@@ -175,8 +177,10 @@ struct Gif::Streamed {
 Gif::Streamed::Streamed(
 	not_null<DocumentData*> chosen,
 	std::shared_ptr<::Media::Streaming::Document> shared,
-	Fn<void()> waitingCallback)
+	Fn<void()> waitingCallback,
+	bool autoplay)
 : chosen(chosen)
+, autoplay(autoplay)
 , instance(std::move(shared), std::move(waitingCallback)) {
 }
 
@@ -578,6 +582,7 @@ bool Gif::autoplayEnabled() const {
 bool Gif::autoplayEligible(bool fullFeatured) const {
 	ensureDataMediaCreated();
 	return fullFeatured
+		&& !PowerSaving::BackgroundActive()
 		&& autoplayEnabled()
 		&& _dataMedia->canBePlayed()
 		&& canPlayInline()
@@ -2508,6 +2513,9 @@ Gif::Streamed *Gif::activeOwnStreamed() const {
 }
 
 void Gif::playAnimation(bool autoplay) {
+	if (autoplay && PowerSaving::BackgroundActive()) {
+		return;
+	}
 	ensureDataMediaCreated();
 	if (_data->isVideoMessage() && !autoplay) {
 		return;
@@ -2527,12 +2535,12 @@ void Gif::playAnimation(bool autoplay) {
 		if (!autoplayEnabled()) {
 			history()->owner().checkPlayingAnimations();
 		}
-		createStreamedPlayer();
+		createStreamedPlayer(autoplay);
 	}
 }
 
-void Gif::createStreamedPlayer() {
-	if (_inlineOverCap) {
+void Gif::createStreamedPlayer(bool autoplay) {
+	if (_inlineOverCap || (autoplay && PowerSaving::BackgroundActive())) {
 		return;
 	}
 	const auto quality = _data->initialPlaybackVideoQuality(
@@ -2556,7 +2564,17 @@ void Gif::createStreamedPlayer() {
 	setStreamed(std::make_unique<Streamed>(
 		chosen,
 		std::move(shared),
-		[=] { repaintStreamedContent(); }));
+		[=] { repaintStreamedContent(); },
+		autoplay));
+
+	if (autoplay) {
+		PowerSaving::BackgroundValue() | rpl::on_next([=](bool background) {
+			auto &instance = _streamed->instance;
+			if (background && instance.active() && !instance.playerLocked()) {
+				instance.pause();
+			}
+		}, _streamed->instance.lifetime());
+	}
 
 	_streamed->instance.player().updates(
 	) | rpl::on_next_error([=](::Media::Streaming::Update &&update) {
@@ -2579,7 +2597,7 @@ void Gif::createStreamedPlayer() {
 			.height = uint32(requested),
 		});
 		Core::App().saveSettingsDelayed();
-		createStreamedPlayer();
+		createStreamedPlayer(autoplay);
 	}, _streamed->instance.lifetime());
 
 	if (_streamed->instance.ready()) {
@@ -2606,7 +2624,9 @@ void Gif::startStreamedPlayer() const {
 }
 
 void Gif::checkStreamedIsStarted() const {
-	if (!_streamed || _streamed->instance.playerLocked()) {
+	if (!_streamed
+		|| _streamed->instance.playerLocked()
+		|| (_streamed->autoplay && PowerSaving::BackgroundActive())) {
 		return;
 	}
 	if (_streamed->instance.active()) {

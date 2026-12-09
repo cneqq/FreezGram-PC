@@ -991,6 +991,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_power_calls" = "Animations in Calls";
 "lng_settings_power_ui" = "Interface animations";
 "lng_settings_power_auto" = "Save Power on Low Battery";
+"lng_freezgram_power_background" = "Save Power When Minimized";
+"lng_freezgram_power_background_about" = "Pause animations and autoplay when all chat windows are minimized or hidden.";
 "lng_settings_power_auto_about" = "Automatically disable all animations when your laptop is in a battery saving mode.";
 "lng_settings_power_turn_off" = "Please turn off Save Power on Low Battery to change these settings.";
 
