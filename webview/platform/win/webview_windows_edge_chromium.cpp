@@ -27,9 +27,11 @@
 
 #include <wrl/event.h>
 
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QUrl>
+#include <QtCore/QSet>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QWindow>
 #include <QtWidgets/QWidget>
@@ -1190,8 +1192,33 @@ constexpr auto kConcurrentResourceLimit = 32;
 struct ResourceRecording {
 	PageResources resources;
 	Fn<void(PageResources)> done;
+	QSet<QByteArray> scriptHashes;
 	int pending = 0;
+	int pendingNetwork = 0;
 	qsizetype bytes = 0;
+	bool acceptingScripts = true;
+
+	void addResource(QString name, QString url, QByteArray content) {
+		if (content.size() > kResourceSizeLimit
+			|| bytes + content.size() > kRecordingSizeLimit
+			|| resources.files.size() >= kRecordingFileLimit) {
+			++resources.skipped;
+			return;
+		}
+		if (name.endsWith(QStringLiteral(".js"))
+			|| name.endsWith(QStringLiteral(".mjs"))) {
+			const auto hash = QCryptographicHash::hash(
+				content, QCryptographicHash::Sha256);
+			if (scriptHashes.contains(hash)) {
+				return;
+			}
+			scriptHashes.insert(hash);
+		}
+		bytes += content.size();
+		resources.files.push_back({
+			std::move(name), std::move(url), std::move(content),
+		});
+	}
 
 	void finishIfReady() {
 		if (!pending && done) {
@@ -1204,6 +1231,92 @@ struct ResourceRecording {
 		}
 	}
 };
+
+bool CallRecordingDevTools(
+		ICoreWebView2 *webview,
+		PCWSTR method,
+		PCWSTR params,
+		Fn<void(bool, PCWSTR)> done) {
+	using Completed = ICoreWebView2CallDevToolsProtocolMethodCompletedHandler;
+	const auto handler = Microsoft::WRL::Callback<Completed>(
+		[done = std::move(done)](HRESULT result, PCWSTR json) mutable {
+			done(SUCCEEDED(result), json);
+			return S_OK;
+		});
+	return handler && SUCCEEDED(webview->CallDevToolsProtocolMethod(
+		method, params, handler.Get()));
+}
+
+void RecordPageScript(
+		ICoreWebView2 *webview,
+		ICoreWebView2DevToolsProtocolEventReceivedEventArgs *args,
+		const std::shared_ptr<ResourceRecording> &recording) {
+	auto json = base::CoTaskMemString();
+	if (FAILED(args->get_ParameterObjectAsJson(json.put())) || !json) {
+		++recording->resources.skipped;
+		return;
+	}
+	const auto script = QJsonDocument::fromJson(
+		QByteArray::fromStdString(FromWide(json))).object();
+	const auto id = script.value(QStringLiteral("scriptId")).toString();
+	auto url = QUrl(script.value(QStringLiteral("url")).toString());
+	// Ignore host scripts injected without a web URL and scripts in isolated
+	// worlds. Keep both external scripts and scripts embedded in web pages.
+	const auto context = script.value(
+		QStringLiteral("executionContextAuxData")).toObject();
+	if (id.isEmpty()
+		|| (url.scheme() != QStringLiteral("http")
+			&& url.scheme() != QStringLiteral("https"))
+		|| (context.contains(QStringLiteral("isDefault"))
+			&& !context.value(QStringLiteral("isDefault")).toBool())
+		|| script.value(QStringLiteral("scriptLanguage")).toString()
+			== QStringLiteral("WebAssembly")) {
+		return;
+	}
+	if (script.value(QStringLiteral("length")).toInt() > kResourceSizeLimit
+		|| recording->pending + recording->resources.files.size()
+			>= kRecordingFileLimit
+		|| recording->bytes >= kRecordingSizeLimit) {
+		++recording->resources.skipped;
+		return;
+	}
+	url.setUserInfo(QString());
+	url.setQuery(QString());
+	url.setFragment(QString());
+	auto name = url.fileName().left(100);
+	if (!name.endsWith(QStringLiteral(".js"), Qt::CaseInsensitive)
+		&& !name.endsWith(QStringLiteral(".mjs"), Qt::CaseInsensitive)) {
+		name += QStringLiteral(".js");
+	}
+	const auto params = QJsonDocument(QJsonObject{
+		{ QStringLiteral("scriptId"), id },
+	}).toJson(QJsonDocument::Compact);
+	const auto wide = ToWide(params.toStdString());
+	++recording->pending;
+	if (!CallRecordingDevTools(
+			webview,
+			L"Debugger.getScriptSource",
+			wide.c_str(),
+			[recording, name, url = url.toString(QUrl::FullyEncoded)](
+					bool success,
+					PCWSTR result) {
+				const auto source = (success && result)
+					? QJsonDocument::fromJson(
+						QString::fromWCharArray(result).toUtf8()).object()
+						.value(QStringLiteral("scriptSource"))
+					: QJsonValue();
+				if (source.isString()) {
+					recording->addResource(name, url, source.toString().toUtf8());
+				} else {
+					++recording->resources.skipped;
+				}
+				--recording->pending;
+				recording->finishIfReady();
+			})) {
+		--recording->pending;
+		++recording->resources.skipped;
+	}
+}
 
 QString ResourceExtension(const QString &mime, const QString &path) {
 	if (mime == QStringLiteral("text/html")
@@ -1265,7 +1378,7 @@ void RecordPageResource(
 	if (extension.isEmpty()) {
 		return;
 	}
-	if (recording->pending >= kConcurrentResourceLimit
+	if (recording->pendingNetwork >= kConcurrentResourceLimit
 		|| recording->resources.files.size() + recording->pending
 			>= kRecordingFileLimit
 		|| recording->bytes >= kRecordingSizeLimit) {
@@ -1304,20 +1417,20 @@ void RecordPageResource(
 				}
 			}
 			if (SUCCEEDED(error) && stream) {
-				recording->bytes += content.size();
-				recording->resources.files.push_back({
-					name, url, std::move(content),
-				});
+				recording->addResource(name, url, std::move(content));
 			} else {
 				++recording->resources.skipped;
 			}
 			--recording->pending;
+			--recording->pendingNetwork;
 			recording->finishIfReady();
 			return S_OK;
 		});
 	++recording->pending;
+	++recording->pendingNetwork;
 	if (!callback || FAILED(response->GetContent(callback.Get()))) {
 		--recording->pending;
+		--recording->pendingNetwork;
 		++recording->resources.skipped;
 	}
 }
@@ -1382,6 +1495,7 @@ private:
 	void processReadySteps();
 	void processNextReadyStep();
 	void resizeToWindow();
+	void startScriptRecording(const std::shared_ptr<ResourceRecording> &recording);
 
 	base::Timer _keepActiveTimer;
 	base::unique_qptr<QWindow> _window;
@@ -1400,6 +1514,8 @@ private:
 	bool _pageToolsEnabled = false;
 	std::shared_ptr<ResourceRecording> _resourceRecording;
 	EventRegistrationToken _resourceResponseToken = {};
+	winrt::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver> _scriptParsed;
+	EventRegistrationToken _scriptParsedToken = {};
 	Fn<void()> _interactionHandler;
 	WNDPROC _originalWndProc = nullptr;
 
@@ -1766,7 +1882,44 @@ bool Instance::startResourceRecording() {
 		return false;
 	}
 	_resourceRecording = recording;
+	startScriptRecording(recording);
 	return true;
+}
+
+void Instance::startScriptRecording(
+		const std::shared_ptr<ResourceRecording> &recording) {
+	const auto webview = _handler->webview();
+	using Received = ICoreWebView2DevToolsProtocolEventReceivedEventHandler;
+	const auto callback = Microsoft::WRL::Callback<Received>(
+		[session = std::weak_ptr<ResourceRecording>(recording)](
+				ICoreWebView2 *sender,
+				ICoreWebView2DevToolsProtocolEventReceivedEventArgs *args) {
+			if (const auto current = session.lock()
+				; current && current->acceptingScripts) {
+				RecordPageScript(sender, args, current);
+			}
+			return S_OK;
+		});
+	if (!callback || FAILED(webview->GetDevToolsProtocolEventReceiver(
+			L"Debugger.scriptParsed", _scriptParsed.put())) || !_scriptParsed
+		|| FAILED(_scriptParsed->add_DevToolsProtocolEventReceived(
+			callback.Get(), &_scriptParsedToken))) {
+		++recording->resources.skipped;
+		_scriptParsed = nullptr;
+		return;
+	}
+	++recording->pending;
+	if (!CallRecordingDevTools(
+			webview.get(), L"Debugger.enable", L"{}", [recording](bool ok, PCWSTR) {
+				if (!ok) {
+					++recording->resources.skipped;
+				}
+				--recording->pending;
+				recording->finishIfReady();
+			})) {
+		--recording->pending;
+		++recording->resources.skipped;
+	}
 }
 
 bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
@@ -1774,12 +1927,43 @@ bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
 		return false;
 	}
 	const auto recording = std::exchange(_resourceRecording, nullptr);
+	recording->acceptingScripts = false;
 	if (canUsePageTools()) {
 		if (const auto webview = _handler->webview().try_as<ICoreWebView2_2>()) {
 			webview->remove_WebResourceResponseReceived(_resourceResponseToken);
 		}
 	}
-	recording->done = std::move(done);
+	const auto debugger = bool(_scriptParsed);
+	if (_scriptParsed) {
+		_scriptParsed->remove_DevToolsProtocolEventReceived(_scriptParsedToken);
+		_scriptParsed = nullptr;
+	}
+	const auto weak = base::make_weak(this);
+	recording->done = [weak, debugger, done = std::move(done)](
+			PageResources result) mutable {
+		if (const auto instance = weak.get()
+			; debugger && instance && instance->canUsePageTools()) {
+			CallRecordingDevTools(
+				instance->_handler->webview().get(),
+				L"Debugger.disable",
+				L"{}",
+				[](bool, PCWSTR) {});
+		}
+		done(std::move(result));
+	};
+	++recording->pending;
+	if (!capturePageArchive([recording](QByteArray archive) {
+			if (archive.isEmpty() || archive.size() > kRecordingSizeLimit) {
+				++recording->resources.skipped;
+			} else {
+				recording->resources.pageArchive = std::move(archive);
+			}
+			--recording->pending;
+			recording->finishIfReady();
+		})) {
+		--recording->pending;
+		++recording->resources.skipped;
+	}
 	recording->finishIfReady();
 	return true;
 }

@@ -24,6 +24,7 @@ struct PageResource {
 
 struct PageResources {
 	std::vector<PageResource> files;
+	QByteArray pageArchive;
 	int skipped = 0;
 };
 
