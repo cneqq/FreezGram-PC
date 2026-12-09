@@ -119,14 +119,22 @@ bool WriteResourceZip(const QString &path, Webview::PageResources resources) {
 			{ u"url"_q, resource.url },
 		});
 	}
-	if (!addEntry(u"manifest.json"_q, QJsonDocument(QJsonObject{
+	auto metadata = QJsonObject{
 		{ u"resources"_q, manifest },
 		{ u"skipped"_q, resources.skipped },
-	}).toJson())) {
+	};
+	if (!resources.pageArchive.isEmpty()) {
+		const auto name = u"page.mhtml"_q;
+		if (!addEntry(name, resources.pageArchive)) {
+			return false;
+		}
+		metadata.insert(u"snapshot"_q, name);
+	}
+	if (!addEntry(u"manifest.json"_q, QJsonDocument(metadata).toJson())) {
 		return false;
 	}
 	const auto archive = Storage::WriteArchive(
-		std::move(entries), 80 * 1024 * 1024, {});
+		std::move(entries), 144 * 1024 * 1024, {});
 	if (archive.status != Storage::ArchiveWriteResult::Status::Done) {
 		return false;
 	}
@@ -4068,7 +4076,7 @@ void Panel::stopResourceRecording() {
 		showToast({ tr::lng_bot_record_resources_failed(tr::now) });
 	};
 	const auto captured = crl::guard(this, [=](Webview::PageResources data) {
-		if (data.files.empty()) {
+		if (data.files.empty() && data.pageArchive.isEmpty()) {
 			_savingResources = false;
 			showToast({ data.skipped
 				? tr::lng_bot_record_resources_failed(tr::now)
