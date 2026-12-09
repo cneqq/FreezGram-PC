@@ -95,6 +95,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ui/settings/settings_main.h"
+#include "ayu/ui/settings/settings_ayu.h"
 #include "ayu/ui/utils/ayu_profile_values.h"
 #include "ayu/utils/telegram_helpers.h"
 
@@ -394,6 +395,12 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		.targetSection = AyuMain::Id(),
 		.icon = { &st::menuIconPremium },
 		.keywords = { u"ayu"_q },
+	});
+	builder.addSectionButton({
+		.title = rpl::single(Lang::Id().startsWith(u"ru"_q)
+			? u"Функции FreezGram"_q : u"FreezGram features"_q),
+		.targetSection = AyuGhost::Id(),
+		.icon = { &st::menuIconGroupReactions },
 	});
 	builder.addSkip();
 	builder.addDivider();

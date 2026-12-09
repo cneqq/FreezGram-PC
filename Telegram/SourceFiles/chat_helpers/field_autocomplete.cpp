@@ -2125,6 +2125,10 @@ void InitFieldAutocomplete(
 		if (!raw->isHidden()) {
 			raw->chooseSelected(FieldAutocomplete::ChooseMethod::ByTab);
 			request->handled = true;
+		} else if (!request->handled && !request->backward && !request->defaultOrder
+			&& !peer->session().supportMode()
+			&& Core::App().settings().readPref<bool>(kFixLayoutTabPref)) {
+			request->handled = FixComposeLayout(field);
 		}
 	}, raw->lifetime());
 
