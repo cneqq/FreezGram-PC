@@ -15,6 +15,9 @@
 #include "boxes/peer_list_box.h"
 #include "boxes/peer_list_controllers.h"
 #include "core/application.h"
+#include "core/core_settings.h"
+#include "chat_helpers/message_field.h"
+#include "ayu/ui/settings/settings_appearance.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
@@ -857,6 +860,26 @@ const auto kMeta = BuildHelper({
 	auto ayu = AyuSectionBuilder(builder);
 
 	builder.addSkip();
+	const auto ru = Lang::Id().startsWith(u"ru"_q);
+	builder.addSubsectionTitle(rpl::single(ru ? u"Набор текста"_q : u"Typing"_q));
+	ayu.addToggle({
+		.id = u"freezgram/fixLayout"_q,
+		.title = rpl::single(ru ? u"Исправление раскладки RU ↔ EN"_q : u"Fix keyboard layout RU ↔ EN"_q),
+		.getter = [] { return Core::App().settings().readPref<bool>(kFixLayoutPref, true); },
+		.setter = [](bool value) { Core::App().settings().writePref<bool>(kFixLayoutPref, value); },
+	});
+	ayu.addToggle({
+		.id = u"freezgram/fixLayoutTab"_q,
+		.title = rpl::single(ru ? u"Исправлять раскладку по Tab"_q : u"Fix keyboard layout with Tab"_q),
+		.getter = [] { return Core::App().settings().readPref<bool>(kFixLayoutTabPref); },
+		.setter = [](bool value) { Core::App().settings().writePref<bool>(kFixLayoutTabPref, value); },
+	});
+	builder.addSectionButton({
+		.title = rpl::single(ru ? u"Оформление и матовые панели"_q : u"Appearance and matte panels"_q),
+		.targetSection = AyuAppearance::Id(),
+		.icon = { &st::menuIconPalette },
+	});
+	ayu.addSectionDivider();
 	BuildGhostEssentials(builder);
 
 	builder.addSkip();

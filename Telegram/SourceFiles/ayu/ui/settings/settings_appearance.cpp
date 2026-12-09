@@ -9,6 +9,7 @@
 #include "lang_auto.h"
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_ui_settings.h"
+#include "ayu/ui/chat_panel_style.h"
 #include "ayu/ui/boxes/font_selector.h"
 #include "ayu/ui/components/avatar_corners_preview.h"
 #include "ayu/ui/components/icon_picker.h"
@@ -16,6 +17,7 @@
 #include "ayu/ui/settings/settings_ayu_utils.h"
 #include "ayu/ui/settings/settings_main.h"
 #include "inline_bots/bot_attach_web_view.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
@@ -182,6 +184,57 @@ void BuildAvatarCorners(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 
 	builder.addSkip();
 	builder.addDividerText(tr::ayu_SingleCornerRadiusDescription());
+	builder.addSkip();
+}
+
+void BuildMattePanels(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	const auto label = [russian = Lang::Id().startsWith(u"ru"_q)](
+			QString localized,
+			rpl::producer<QString> fallback) -> rpl::producer<QString> {
+		if (russian) {
+			return rpl::single(std::move(localized));
+		}
+		return fallback;
+	};
+	builder.addSubsectionTitle(label(
+		u"Матовые панели чата"_q,
+		tr::lng_freezgram_matte_panels()));
+
+	ayu.addToggle({
+		.id = u"ayu/matteHeader"_q,
+		.title = label(
+			u"Матовая шапка чата"_q,
+			tr::lng_freezgram_matte_header()),
+		.getter = [] { return Ayu::MatteChatPanelEnabled(Ayu::ChatPanel::Header); },
+		.setter = [](bool enabled) {
+			Ayu::SetMatteChatPanelEnabled(Ayu::ChatPanel::Header, enabled);
+		},
+	});
+	ayu.addToggle({
+		.id = u"ayu/matteComposer"_q,
+		.title = label(
+			u"Матовая панель ввода"_q,
+			tr::lng_freezgram_matte_composer()),
+		.getter = [] { return Ayu::MatteChatPanelEnabled(Ayu::ChatPanel::Composer); },
+		.setter = [](bool enabled) {
+			Ayu::SetMatteChatPanelEnabled(Ayu::ChatPanel::Composer, enabled);
+		},
+	});
+	ayu.addSlider({
+		.id = u"ayu/matteTone"_q,
+		.title = label(
+			u"Насыщенность подложки"_q,
+			tr::lng_freezgram_matte_tone()),
+		.steps = Ayu::kChatPanelToneSteps,
+		.current = Ayu::MatteChatPanelTone(),
+		.indexToValue = [](int index) { return index + 1; },
+		.onChanged = Ayu::SetMatteChatPanelTone,
+		.onFinalChanged = Ayu::SetMatteChatPanelTone,
+		.formatLabel = [](int tone) {
+			return QString::number(tone) + u"/"_q
+				+ QString::number(Ayu::kChatPanelToneSteps);
+		},
+	});
 	builder.addSkip();
 }
 
@@ -393,6 +446,7 @@ const auto kMeta = BuildHelper({
 	BuildAppIcon(builder, ayu);
 	BuildAvatarCorners(builder, ayu);
 	BuildAppearance(builder, ayu);
+	BuildMattePanels(builder, ayu);
 	BuildChatFolders(builder, ayu);
 	BuildTrayElements(builder, ayu);
 	BuildDrawerElements(builder, ayu);

@@ -148,7 +148,7 @@ private:
 	void setStreamed(std::unique_ptr<Streamed> value);
 	void repaintStreamedContent();
 	void checkStreamedIsStarted() const;
-	bool createStreamingObjects();
+	bool createStreamingObjects(bool autoplay);
 	void handleStreamingUpdate(::Media::Streaming::Update &&update);
 	void handleStreamingError(::Media::Streaming::Error &&error);
 	void streamingReady(::Media::Streaming::Information &&info);

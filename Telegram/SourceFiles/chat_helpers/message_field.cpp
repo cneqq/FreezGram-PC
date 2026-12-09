@@ -66,6 +66,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QTextBlock>
 #include <QtGui/QClipboard>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QMenu>
 
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
@@ -716,6 +717,55 @@ void InitMessageFieldGeometry(not_null<Ui::InputField*> field) {
 	field->setAdditionalMargin(style::ConvertScale(4) - 4);
 }
 
+bool FixComposeLayout(not_null<Ui::InputField*> field) {
+	const auto edit = field->rawTextEdit();
+	if (edit->isReadOnly() || !Core::App().settings().readPref<bool>(kFixLayoutPref, true)) {
+		return false;
+	}
+	auto cursor = edit->textCursor();
+	const auto anchor = cursor.anchor();
+	const auto position = cursor.position();
+	if (!cursor.hasSelection()) {
+		const auto document = cursor.document();
+		auto start = position;
+		while (start > 0) {
+			const auto ch = document->characterAt(start - 1);
+			if (ch.isSpace() || ch == QChar::ObjectReplacementCharacter) {
+				break;
+			}
+			--start;
+		}
+		cursor.setPosition(start, QTextCursor::KeepAnchor);
+	}
+	const auto source = cursor.selectedText();
+	static const auto english = u"`qwertyuiop[]asdfghjkl;'zxcvbnm,./~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?@#$^&|"_q;
+	static const auto russian = u"ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,\"№;:?/"_q;
+	const auto letter = ranges::find_if(source, [&](QChar ch) {
+		return ch.isLetter() && (english.contains(ch) || russian.contains(ch));
+	});
+	if (letter == end(source)) {
+		return false;
+	}
+	const auto toRussian = english.contains(*letter);
+	const auto &from = toRussian ? english : russian;
+	const auto &to = toRussian ? russian : english;
+	const auto start = cursor.selectionStart();
+	cursor.beginEditBlock();
+	for (auto i = 0; i != source.size(); ++i) {
+		const auto index = from.indexOf(source[i]);
+		if (index >= 0) {
+			cursor.setPosition(start + i);
+			cursor.setPosition(start + i + 1, QTextCursor::KeepAnchor);
+			cursor.insertText(QString(to[index]), cursor.charFormat());
+		}
+	}
+	cursor.endEditBlock();
+	cursor.setPosition(anchor);
+	cursor.setPosition(position, QTextCursor::KeepAnchor);
+	edit->setTextCursor(cursor);
+	return true;
+}
+
 std::shared_ptr<Ui::ChatStyle> InitMessageField(
 		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<Ui::InputField*> field,
@@ -728,6 +778,15 @@ std::shared_ptr<Ui::ChatStyle> InitMessageField(
 			return show->paused(ChatHelpers::PauseReason::Any);
 		},
 		.allowPremiumEmoji = std::move(allowPremiumEmoji),
+	});
+	field->addContextMenuHook([=](Ui::InputField::ContextMenuRequest request) {
+		if (!Core::App().settings().readPref<bool>(kFixLayoutPref, true)
+			|| !field->rawTextEdit()->textCursor().hasSelection()) {
+			return;
+		}
+		request.menu->addAction(Lang::Id().startsWith(u"ru"_q)
+			? u"Исправить раскладку"_q
+			: u"Fix keyboard layout"_q, field.get(), [=] { FixComposeLayout(field); });
 	});
 	InitMessageFieldGeometry(field);
 	return style;

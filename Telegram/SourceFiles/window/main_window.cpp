@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/toast/toast.h"
 #include "ui/widgets/shadow.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/ui_utility.h"
 #include "ui/unread_counter_format.h"
@@ -584,6 +585,10 @@ QRect MainWindow::desktopRect() const {
 void MainWindow::init() {
 	initHook();
 
+	PowerSaving::SetBackgroundEnabled(Core::App().settings().readPref<bool>(
+		PowerSaving::kBackgroundSavingPref));
+	PowerSaving::TrackWindow(this);
+
 	updatePalette();
 
 	if (Ui::Platform::NativeWindowFrameSupported()) {
@@ -638,6 +643,7 @@ void MainWindow::handleStateChanged(Qt::WindowState state) {
 	} else {
 		savePosition(state);
 	}
+	PowerSaving::RefreshBackground();
 }
 
 void MainWindow::handleActiveChanged(bool active) {
@@ -661,6 +667,7 @@ void MainWindow::handleVisibleChanged(bool visible) {
 	}
 
 	handleVisibleChangedHook(visible);
+	PowerSaving::RefreshBackground();
 }
 
 void MainWindow::showFromTray() {

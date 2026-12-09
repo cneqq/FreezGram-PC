@@ -611,7 +611,22 @@ InnerWidget::InnerWidget(
 	session().changes().messageUpdates(
 		Data::MessageUpdate::Flag::DialogRowRefresh
 	) | rpl::on_next([=](const Data::MessageUpdate &update) {
-		refreshDialogRow({ update.item->history(), update.item->fullId() });
+		const auto history = update.item->history();
+		if (_state != WidgetState::Default || !_searchResults.empty()) {
+			refreshDialogRow({ history, update.item->fullId() });
+			return;
+		}
+		const auto schedule = _pendingDialogRefreshes.empty();
+		_pendingDialogRefreshes.emplace(history->peer->id);
+		if (schedule) {
+			Ui::PostponeCall(this, [=] {
+				for (const auto peerId : base::take(_pendingDialogRefreshes)) {
+					if (const auto loaded = session().data().historyLoaded(peerId)) {
+						refreshDialogRow({ loaded, FullMsgId() });
+					}
+				}
+			});
+		}
 	}, lifetime());
 
 	session().changes().entryUpdates(

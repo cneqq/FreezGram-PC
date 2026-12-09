@@ -195,7 +195,10 @@ void Photo::Enlarge::paint(
 }
 
 struct Photo::Streamed {
-	explicit Streamed(std::shared_ptr<::Media::Streaming::Document> shared);
+	Streamed(
+		std::shared_ptr<::Media::Streaming::Document> shared,
+		bool autoplay);
+	const bool autoplay;
 	::Media::Streaming::Instance instance;
 	::Media::Streaming::FrameRequest frozenRequest;
 	QImage frozenFrame;
@@ -204,8 +207,10 @@ struct Photo::Streamed {
 };
 
 Photo::Streamed::Streamed(
-	std::shared_ptr<::Media::Streaming::Document> shared)
-: instance(std::move(shared), nullptr) {
+	std::shared_ptr<::Media::Streaming::Document> shared,
+	bool autoplay)
+: autoplay(autoplay)
+, instance(std::move(shared), nullptr) {
 }
 
 Photo::Photo(
@@ -739,6 +744,7 @@ void Photo::paintUserpicFrame(
 	QPoint photoPosition,
 	bool markFrameShown) const {
 	const auto autoplay = _data->videoCanBePlayed()
+		&& !PowerSaving::BackgroundActive()
 		&& videoAutoplayEnabled();
 	const auto startPlay = autoplay && !_streamed;
 	if (startPlay) {
@@ -1191,13 +1197,22 @@ void Photo::validateGroupedCache(
 	*cache = Ui::PixmapFromImage(std::move(rounded));
 }
 
-bool Photo::createStreamingObjects() {
+bool Photo::createStreamingObjects(bool autoplay) {
 	using namespace ::Media::Streaming;
 
 	setStreamed(std::make_unique<Streamed>(
 		history()->owner().streaming().sharedDocument(
 			_data,
-			_realParent->fullId())));
+			_realParent->fullId()),
+		autoplay));
+	if (autoplay) {
+		PowerSaving::BackgroundValue() | rpl::on_next([=](bool background) {
+			auto &instance = _streamed->instance;
+			if (background && instance.active() && !instance.playerLocked()) {
+				instance.pause();
+			}
+		}, _streamed->instance.lifetime());
+	}
 	_streamed->instance.player().updates(
 	) | rpl::on_next_error([=](Update &&update) {
 		handleStreamingUpdate(std::move(update));
@@ -1273,6 +1288,9 @@ void Photo::stopAnimation() {
 }
 
 void Photo::playAnimation(bool autoplay) {
+	if (autoplay && PowerSaving::BackgroundActive()) {
+		return;
+	}
 	ensureDataMediaCreated();
 	if (_streamed && autoplay) {
 		return;
@@ -1286,7 +1304,7 @@ void Photo::playAnimation(bool autoplay) {
 		if (!videoAutoplayEnabled()) {
 			history()->owner().checkPlayingAnimations();
 		}
-		if (!createStreamingObjects()) {
+		if (!createStreamingObjects(autoplay)) {
 			_data->setVideoPlaybackFailed();
 			return;
 		}
@@ -1294,7 +1312,8 @@ void Photo::playAnimation(bool autoplay) {
 }
 
 void Photo::checkStreamedIsStarted() const {
-	if (!_streamed) {
+	if (!_streamed
+		|| (_streamed->autoplay && PowerSaving::BackgroundActive())) {
 		return;
 	} else if (_streamed->instance.paused()) {
 		_streamed->instance.resume();

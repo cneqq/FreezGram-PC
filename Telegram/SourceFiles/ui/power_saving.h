@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+class QWidget;
+
 namespace PowerSaving {
 
 enum Flag : uint32 {
@@ -27,16 +29,25 @@ enum Flag : uint32 {
 inline constexpr bool is_flag_type(Flag) { return true; }
 using Flags = base::flags<Flag>;
 
+inline constexpr auto kBackgroundSavingPref = "background-power-saving";
+
 void Set(Flags flags);
 [[nodiscard]] Flags Current();
+[[nodiscard]] Flags Effective();
 
 void SetForceAll(bool force);
 [[nodiscard]] bool ForceAll();
 
+void TrackWindow(not_null<QWidget*> window);
+void RefreshBackground();
+void SetBackgroundEnabled(bool enabled);
+[[nodiscard]] bool BackgroundActive();
+[[nodiscard]] rpl::producer<bool> BackgroundValue();
+
 [[nodiscard]] rpl::producer<> Changes();
 
 [[nodiscard]] inline bool On(Flag flag) {
-	return ForceAll() || (Current() & flag);
+	return (Effective() & flag) != Flags();
 }
 [[nodiscard]] inline rpl::producer<bool> OnValue(Flag flag) {
 	return rpl::single(On(flag)) | rpl::then(Changes() | rpl::map([=] {

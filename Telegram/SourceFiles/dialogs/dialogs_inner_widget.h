@@ -729,6 +729,7 @@ private:
 	int _aboveTopShift = -1;
 	int _narrowWidth = 0;
 
+	base::flat_set<PeerId> _pendingDialogRefreshes;
 	int _visibleTop = 0;
 	int _visibleBottom = 0;
 	QString _filter, _hashtagFilter;

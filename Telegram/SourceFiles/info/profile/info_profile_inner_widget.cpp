@@ -287,7 +287,9 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 		if (_savedMessages) {
 			tabs.push_back(MakeChatsTabDescriptor());
 		}
-		if (!_topic && !_savedMessages) {
+		if (!_topic
+			&& !_savedMessages
+			&& !AyuSettings::getInstance().disableStories()) {
 			tabs.push_back(MakeStoriesTabDescriptor(tabsPeer));
 		}
 		if (!_topic && !_savedMessages && !_sublist) {

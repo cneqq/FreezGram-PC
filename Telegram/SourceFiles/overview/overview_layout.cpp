@@ -476,7 +476,9 @@ void Photo::paint(Painter &p, const QRect &clip, TextSelection selection, const 
 		if ((good && !_goodLoaded) || widthChanged) {
 			if (widthChanged) {
 				_goodLoaded = false;
-				_goodRequested = false;
+				if (_goodRequest && *_goodRequest != QSize(_width, _height)) {
+					_goodRequest.reset();
+				}
 				_pix = QImage();
 			}
 			if (good) {
@@ -548,7 +550,7 @@ bool Photo::elementsAnimating() const {
 void Photo::requestGoodPix() {
 	Expects(_dataMedia != nullptr);
 
-	if (_goodRequested || !_width || !_height) {
+	if (_goodRequest || !_width || !_height) {
 		return;
 	}
 	const auto image = _dataMedia->image(Data::PhotoSize::Large)
@@ -557,25 +559,27 @@ void Photo::requestGoodPix() {
 	if (!image) {
 		return;
 	}
-	_goodRequested = true;
+	_goodRequest = std::make_shared<QSize>(_width, _height);
 
 	const auto width = _width;
 	const auto height = _height;
-	const auto id = ++_goodRequestId;
+	const auto request = std::weak_ptr<QSize>(_goodRequest);
 	const auto weak = base::make_weak(this);
 	crl::async([=, original = image->original()]() mutable {
+		if (request.expired()) {
+			return;
+		}
 		auto result = CropMediaFrame(std::move(original), width, height);
 		crl::on_main(weak, [=, result = std::move(result)]() mutable {
-			weak->goodPixReady(std::move(result), id);
+			if (!request.expired()) {
+				weak->goodPixReady(std::move(result));
+			}
 		});
 	});
 }
 
-void Photo::goodPixReady(QImage image, uint32 id) {
-	if (id != _goodRequestId) {
-		return;
-	}
-	_goodRequested = false;
+void Photo::goodPixReady(QImage image) {
+	_goodRequest.reset();
 	_pix = std::move(image);
 	_goodLoaded = true;
 	delegate()->repaintItem(this);
@@ -653,6 +657,7 @@ void Photo::itemDataChanged() {
 }
 
 void Photo::clearHeavyPart() {
+	_goodRequest.reset();
 	_dataMedia = nullptr;
 }
 
@@ -772,7 +777,9 @@ void Video::paint(
 	if (widthChanged) {
 		_pix = QImage();
 		_pixBlurred = true;
-		_goodRequested = false;
+		if (_goodRequest && *_goodRequest != QSize(_width, _height)) {
+			_goodRequest.reset();
+		}
 	}
 	const auto better = good ? good : thumbnail;
 	if (_pix.isNull()) {
@@ -899,28 +906,30 @@ bool Video::elementsAnimating() const {
 }
 
 void Video::requestGoodPix(not_null<Image*> image) {
-	if (_goodRequested || !_width || !_height) {
+	if (_goodRequest || !_width || !_height) {
 		return;
 	}
-	_goodRequested = true;
+	_goodRequest = std::make_shared<QSize>(_width, _height);
 
 	const auto width = _width;
 	const auto height = _height;
-	const auto id = ++_goodRequestId;
+	const auto request = std::weak_ptr<QSize>(_goodRequest);
 	const auto weak = base::make_weak(this);
 	crl::async([=, original = image->original()]() mutable {
+		if (request.expired()) {
+			return;
+		}
 		auto result = CropMediaFrame(std::move(original), width, height);
 		crl::on_main(weak, [=, result = std::move(result)]() mutable {
-			weak->goodPixReady(std::move(result), id);
+			if (!request.expired()) {
+				weak->goodPixReady(std::move(result));
+			}
 		});
 	});
 }
 
-void Video::goodPixReady(QImage image, uint32 id) {
-	if (id != _goodRequestId) {
-		return;
-	}
-	_goodRequested = false;
+void Video::goodPixReady(QImage image) {
+	_goodRequest.reset();
 	_pix = std::move(image);
 	_pixBlurred = false;
 	delegate()->repaintItem(this);
@@ -969,6 +978,7 @@ void Video::itemDataChanged() {
 }
 
 void Video::clearHeavyPart() {
+	_goodRequest.reset();
 	_dataMedia = nullptr;
 	_videoCoverMedia = nullptr;
 }

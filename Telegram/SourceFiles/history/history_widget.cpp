@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
 
+#include "ayu/ui/chat_panel_style.h"
+
 #include "api/api_bot.h"
 #include "api/api_chat_participants.h"
 #include "api/api_compose_with_ai.h"
@@ -418,6 +420,10 @@ HistoryWidget::HistoryWidget(
 	_topBar->setVisualTabOrder(true);
 	_topBars->setVisualTabOrder(true);
 	_muteUnmute->setVisualTabOrder(true);
+
+	Ayu::ChatPanelStyleChanges() | rpl::on_next([=] {
+		update();
+	}, lifetime());
 
 	session().downloaderTaskFinished() | rpl::on_next([=] {
 		update();
@@ -11891,7 +11897,11 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 	}
 	p.setInactive(
 		controller()->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
-	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
+	p.fillRect(
+		myrtlrect(0, backy, width(), backh),
+		Ayu::ChatPanelBackground(
+			Ayu::ChatPanel::Composer,
+			st::historyReplyBg->c));
 
 	const auto media = (!_previewDrawPreview && drawMsgText)
 		? drawMsgText->media()

@@ -186,7 +186,7 @@ private:
 	void startRoundSeeking();
 	void updateRoundSeeking(QRect rthumb, QPoint point);
 
-	void createStreamedPlayer();
+	void createStreamedPlayer(bool autoplay);
 	void checkStreamedIsStarted() const;
 	void startStreamedPlayer() const;
 	void setStreamed(std::unique_ptr<Streamed> value);

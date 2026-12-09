@@ -104,6 +104,10 @@ std::shared_ptr<Ui::ChatStyle> InitMessageField(
 	not_null<Ui::InputField*> field,
 	Fn<bool(not_null<DocumentData*>)> allowPremiumEmoji);
 
+inline constexpr auto kFixLayoutPref = "freezgram.fixLayout";
+inline constexpr auto kFixLayoutTabPref = "freezgram.fixLayoutTab";
+bool FixComposeLayout(not_null<Ui::InputField*> field);
+
 void InitSpellchecker(
 	std::shared_ptr<Main::SessionShow> show,
 	not_null<Ui::InputField*> field,

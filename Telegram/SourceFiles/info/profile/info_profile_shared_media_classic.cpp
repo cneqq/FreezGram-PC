@@ -308,7 +308,7 @@ object_ptr<Ui::SlideWrap<Ui::RpWidget>> SetupSharedMediaClassic(
 	const auto addStoriesButton = [&](
 			not_null<PeerData*> peer,
 			const style::icon &icon) {
-		if (peer->isChat()) {
+		if (peer->isChat() || AyuSettings::getInstance().disableStories()) {
 			return;
 		}
 		auto result = AddStoriesButton(
