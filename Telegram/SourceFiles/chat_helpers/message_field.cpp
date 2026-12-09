@@ -743,7 +743,7 @@ bool FixComposeLayout(not_null<Ui::InputField*> field) {
 	const auto letter = ranges::find_if(source, [&](QChar ch) {
 		return ch.isLetter() && (english.contains(ch) || russian.contains(ch));
 	});
-	if (letter == end(source)) {
+	if (letter == source.cend()) {
 		return false;
 	}
 	const auto toRussian = english.contains(*letter);
