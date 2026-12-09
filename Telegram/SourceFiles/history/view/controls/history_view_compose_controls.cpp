@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_controls.h"
 
+#include "ayu/ui/chat_panel_style.h"
+
 #include "api/api_chat_participants.h"
 #include "api/api_compose_with_ai.h"
 #include "api/api_forward_reply.h"
@@ -408,11 +410,18 @@ void FieldHeader::init() {
 		}
 	};
 
+	Ayu::ChatPanelStyleChanges() | rpl::on_next([=] {
+		update();
+	}, lifetime());
 	paintRequest(
 	) | rpl::on_next([=] {
 		Painter p(this);
 		p.setInactive(_show->paused(Window::GifPauseReason::Any));
-		p.fillRect(rect(), st::historyComposeAreaBg);
+		p.fillRect(
+			rect(),
+			Ayu::ChatPanelBackground(
+				Ayu::ChatPanel::Composer,
+				st::historyComposeAreaBg->c));
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {
@@ -2961,6 +2970,12 @@ void ComposeControls::init() {
 		updateOuterGeometry(rect);
 	}, _wrap->lifetime());
 
+	Ayu::ChatPanelStyleChanges() | rpl::on_next([=] {
+		_wrap->update();
+		if (_writeRestricted) {
+			_writeRestricted->update();
+		}
+	}, _wrap->lifetime());
 	_wrap->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(_wrap.get());
@@ -5952,9 +5967,12 @@ void ComposeControls::updateAttachBotsMenu() {
 }
 
 void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
+	const auto bg = Ayu::ChatPanelBackground(
+		Ayu::ChatPanel::Composer,
+		_st.bg->c);
 	if (_backgroundRect) {
 		auto hq = PainterHighQualityEnabler(p);
-		p.setBrush(_st.bg);
+		p.setBrush(bg);
 		p.setPen(Qt::NoPen);
 		const auto r = _st.radius;
 		if (_commentsShown && !_commentsShown->isHidden()) {
@@ -5970,7 +5988,7 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 		}
 		p.drawRoundedRect(full, _st.radius, _st.radius);
 	} else {
-		p.fillRect(clip, _st.bg);
+		p.fillRect(clip, bg);
 	}
 }
 

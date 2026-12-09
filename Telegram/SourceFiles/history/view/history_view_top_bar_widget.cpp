@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
 
+#include "ayu/ui/chat_panel_style.h"
+
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
 #include "base/call_delayed.h"
@@ -156,6 +158,10 @@ TopBarWidget::TopBarWidget(
 	_delete->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	_messageShot->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	_selectBetween->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+
+	Ayu::ChatPanelStyleChanges() | rpl::on_next([=] {
+		update();
+	}, lifetime());
 
 	Lang::Updated(
 	) | rpl::on_next([=] {
@@ -586,7 +592,9 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		: -st::topBarHeight;
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
-	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	p.fillRect(
+		QRect(0, 0, width(), st::topBarHeight),
+		Ayu::ChatPanelBackground(Ayu::ChatPanel::Header, st::topBarBg->c));
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

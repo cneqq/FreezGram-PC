@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h" // Data::PeerPremiumValue.
 #include "data/data_premium_subscription_option.h"
 #include "data/data_session.h"
+#include "data/data_star_gift.h"
 #include "data/data_user.h"
 //#include "info/channel_statistics/boosts/giveaway/boost_badge.h" // InfiniteRadialAnimationWidget.
 #include "info/channel_statistics/earn/earn_icons.h"
@@ -1494,6 +1495,48 @@ struct AddedUniqueDetails {
 	};
 }
 
+namespace {
+
+[[nodiscard]] rpl::producer<QString> GiftMarketFloor(
+		not_null<Main::Session*> session,
+		uint64 giftId,
+		bool gram) {
+	const auto russian = Lang::Id().startsWith(u"ru"_q);
+	return rpl::single(u"…"_q) | rpl::then(Data::ResaleGiftsSlice(
+		session,
+		giftId,
+		{ .starsOnly = !gram, .tonOnly = gram },
+		QString(),
+		3
+	) | rpl::map([=](const Data::ResaleGiftsDescriptor &slice) -> QString {
+		auto minimum = std::optional<int64>();
+		for (const auto &gift : slice.list) {
+			if (const auto unique = gift.unique.get()) {
+				const auto amount = gram
+					? unique->nanoTonForResale
+					: int64(unique->starsForResale);
+				if (amount > 0 && (!minimum || amount < *minimum)) {
+					minimum = amount;
+				}
+			}
+		}
+		if (minimum) {
+			return gram
+				? Data::FormatGiftGramAmount(*minimum)
+				: Lang::FormatCountDecimal(*minimum);
+		} else if (slice.giftId == giftId && slice.count == 0) {
+			return russian
+				? u"нет лотов"_q
+				: tr::lng_freezgram_gift_floor_empty(tr::now);
+		}
+		return russian
+			? u"недоступно"_q
+			: tr::lng_freezgram_gift_floor_failed(tr::now);
+	}));
+}
+
+} // namespace
+
 void AddStarGiftTable(
 		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<Ui::VerticalLayout*> container,
@@ -1687,6 +1730,21 @@ void AddStarGiftTable(
 	if (unique) {
 		const auto shared = entry.uniqueGift;
 		AddUniqueGiftPropertyRows(container, show, table, shared, spinner);
+		if (const auto giftId = shared->initialGiftId) {
+			const auto russian = Lang::Id().startsWith(u"ru"_q);
+			AddTableRow(
+				table,
+				rpl::single(russian
+					? u"Минимум на рынке"_q
+					: tr::lng_freezgram_gift_floor(tr::now)),
+				rpl::combine(
+					GiftMarketFloor(session, giftId, false),
+					GiftMarketFloor(session, giftId, true),
+					[](QString stars, QString gram) {
+						return tr::marked(
+							u"⭐ %1   ·   GRAM %2"_q.arg(stars, gram));
+					}));
+		}
 	} else {
 		AddTableRow(
 			table,

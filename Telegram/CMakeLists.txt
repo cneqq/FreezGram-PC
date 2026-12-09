@@ -172,6 +172,8 @@ set(ayugram_files
         ayu/ui/utils/ayu_profile_values.h
         ayu/ui/utils/color_cut_quantizer.cpp
         ayu/ui/utils/color_cut_quantizer.h
+        ayu/ui/chat_panel_style.cpp
+        ayu/ui/chat_panel_style.h
         ayu/ui/utils/color_utils.cpp
         ayu/ui/utils/color_utils.h
         ayu/ui/utils/palette.cpp

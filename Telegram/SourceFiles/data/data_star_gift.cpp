@@ -349,7 +349,8 @@ rpl::producer<ResaleGiftsDescriptor> ResaleGiftsSlice(
 		not_null<Main::Session*> session,
 		uint64 giftId,
 		ResaleGiftsFilter filter,
-		QString offset) {
+		QString offset,
+		int limit) {
 	return [=](auto consumer) {
 		using Flag = MTPpayments_GetResaleStarGifts::Flag;
 		const auto requestId = session->api().request(
@@ -374,7 +375,7 @@ rpl::producer<ResaleGiftsDescriptor> ResaleGiftsSlice(
 				MTP_vector_from_range(filter.attributes
 					| ranges::views::transform(AttributeToTL)),
 				MTP_string(offset),
-				MTP_int(kResaleGiftsPerPage)
+				MTP_int(limit > 0 ? limit : kResaleGiftsPerPage)
 			)).done([=](const MTPpayments_ResaleStarGifts &result) {
 			const auto &data = result.data();
 			session->data().processUsers(data.vusers());

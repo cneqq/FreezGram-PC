@@ -99,6 +99,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
 
+#include "styles/style_ayu_icons.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_dialogs.h"
@@ -114,6 +115,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ui/settings/settings_ayu.h"
 #include "ayu/secret/data_secret_chat.h"
 #include "ayu/secret/secret_chats.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -300,6 +302,7 @@ Widget::Widget(
 		st::dialogsMenuToggle),
 	.under = object_ptr<MenuUnderButton>(_searchControls),
 })
+, _ghostStatus(_searchControls, st::dialogsAddStory)
 , _searchForNarrowLayout(_searchControls, st::dialogsSearchForNarrowFilters)
 , _search(_searchControls, st::dialogsFilter, tr::lng_dlg_filter())
 , _chooseFromUser(
@@ -1607,6 +1610,22 @@ void Widget::setupMainMenuToggle() {
 	_mainMenu.toggle->setClickedCallback([=] { showMainMenu(); });
 	_mainMenu.toggle->setIsMenuButton(true);
 	_mainMenu.toggle->setAccessibleName(tr::lng_main_menu(tr::now));
+
+	_ghostStatus->hide();
+	_ghostStatus->setIconOverride(&st::ayuGhostIcon, &st::ayuGhostIcon);
+	_ghostStatus->setAccessibleName(tr::ayu_GhostModeToggle(tr::now));
+	_ghostStatus->setToolTip(tr::ayu_GhostModeToggle(tr::now));
+	_ghostStatus->setClickedCallback([=] {
+		controller()->showSettings(Settings::AyuGhostId());
+	});
+	AyuSettings::getInstance().useGlobalGhostModeValue(
+	) | rpl::map([=](bool) {
+		return AyuSettings::ghost(&session()).ghostModeActiveValue();
+	}) | rpl::flatten_latest() | rpl::distinct_until_changed(
+	) | rpl::on_next([=](bool active) {
+		_ghostActive = active;
+		updateControlsGeometry();
+	}, _ghostStatus->lifetime());
 
 	rpl::single(rpl::empty) | rpl::then(
 		controller()->filtersMenuChanged()
@@ -4816,6 +4835,7 @@ void Widget::updateSearchFromVisibility(bool fast) {
 
 void Widget::updateControlsGeometry() {
 	if (width() < _narrowWidth) {
+		_ghostStatus->hide();
 		return;
 	}
 	auto filterAreaTop = 0;
@@ -4835,10 +4855,27 @@ void Widget::updateControlsGeometry() {
 		+ st::dialogsFilterPadding.x();
 	const auto filterRight = st::dialogsFilterSkip
 		+ st::dialogsFilterPadding.x();
+	const auto menuHitWidth = anim::interpolate(
+		filterLeft,
+		_narrowWidth,
+		narrowRatio);
+	const auto filterAreaHeight = st::topBarHeight;
+	const auto ghostSkip = _ghostStatus->width() + st::dialogsFilterPadding.x();
+	const auto showGhost = _ghostActive
+		&& (_layout != Layout::Child)
+		&& (narrowRatio == 0.)
+		&& (ratiow >= smallw + ghostSkip);
+	_ghostStatus->setVisible(showGhost);
+	if (showGhost) {
+		_ghostStatus->moveToLeft(
+			filterLeft,
+			(filterAreaHeight - _ghostStatus->height()) / 2,
+			ratiow);
+		filterLeft += ghostSkip;
+	}
 	const auto filterWidth = std::max(ratiow, smallw)
 		- filterLeft
 		- filterRight;
-	const auto filterAreaHeight = st::topBarHeight;
 	_searchControls->setGeometry(0, filterAreaTop, ratiow, filterAreaHeight);
 	if (_subsectionTopBar) {
 		_subsectionTopBar->setGeometryWithNarrowRatio(
@@ -4863,7 +4900,7 @@ void Widget::updateControlsGeometry() {
 	_mainMenu.under->setGeometry(
 		0,
 		0,
-		filterLeft,
+		menuHitWidth,
 		_mainMenu.toggle->y()
 			+ _mainMenu.toggle->height()
 			+ st::dialogsFilterPadding.y());

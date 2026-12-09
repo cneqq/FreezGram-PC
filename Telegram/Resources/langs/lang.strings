@@ -9683,6 +9683,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_freezgram_spy_exclude" = "Exclude from Spy";
 "lng_freezgram_spy_restore" = "Remove Spy Exclusion";
 "lng_freezgram_spy_groups_about" = "Deleted messages and edits in the selected groups are no longer saved on any account.";
+"lng_freezgram_matte_panels" = "Matte Chat Panels";
+"lng_freezgram_matte_header" = "Matte Chat Header";
+"lng_freezgram_matte_composer" = "Matte Compose Panel";
+"lng_freezgram_matte_tone" = "Panel Tint Intensity";
+"lng_freezgram_gift_floor" = "Market minimum";
+"lng_freezgram_gift_floor_empty" = "No listings";
+"lng_freezgram_gift_floor_failed" = "Unavailable";
 "ayu_MessageSavingSaveMedia" = "Save Attachments";
 "ayu_MessageSavingSaveMediaHint" = "Configure chats & limits";
 "ayu_MessageSavingSaveMediaInPrivateChats" = "Private Chats";

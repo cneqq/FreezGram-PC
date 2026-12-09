@@ -436,7 +436,8 @@ struct ResaleGiftsFilter {
 	not_null<Main::Session*> session,
 	uint64 giftId,
 	ResaleGiftsFilter filter = {},
-	QString offset = QString());
+	QString offset = QString(),
+	int limit = 0);
 
 struct CraftGiftsDescriptor {
 	uint64 giftId = 0;
