@@ -12,7 +12,20 @@
 #include <QString>
 #include <QColor>
 
+#include <vector>
+
 namespace Webview {
+
+struct PageResource {
+	QString name;
+	QString url;
+	QByteArray content;
+};
+
+struct PageResources {
+	std::vector<PageResource> files;
+	int skipped = 0;
+};
 
 enum class WindowMode {
 	Embedded,

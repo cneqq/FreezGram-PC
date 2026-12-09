@@ -287,6 +287,28 @@ bool Window::capturePageArchive(Fn<void(QByteArray)> done) {
 	return _webview && _webview->capturePageArchive(std::move(done));
 }
 
+void Window::enablePageTools() {
+	if (_webview) {
+		_webview->enablePageTools();
+	}
+}
+
+bool Window::canUsePageTools() const {
+	return _webview && _webview->canUsePageTools();
+}
+
+bool Window::openDeveloperTools() {
+	return _webview && _webview->openDeveloperTools();
+}
+
+bool Window::startResourceRecording() {
+	return _webview && _webview->startResourceRecording();
+}
+
+bool Window::stopResourceRecording(Fn<void(PageResources)> done) {
+	return _webview && _webview->stopResourceRecording(std::move(done));
+}
+
 void Window::init(const QByteArray &js) {
 	Expects(_webview != nullptr);
 

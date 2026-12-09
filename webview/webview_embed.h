@@ -78,6 +78,11 @@ public:
 	void reload();
 	[[nodiscard]] bool canCapturePageArchive() const;
 	bool capturePageArchive(Fn<void(QByteArray)> done);
+	void enablePageTools();
+	[[nodiscard]] bool canUsePageTools() const;
+	bool openDeveloperTools();
+	bool startResourceRecording();
+	bool stopResourceRecording(Fn<void(PageResources)> done);
 	void setMessageHandler(Fn<void(Message)> handler);
 	void setMessageHandler(Fn<void(std::string)> handler);
 	void setMessageHandler(Fn<void(const QJsonDocument&)> handler);

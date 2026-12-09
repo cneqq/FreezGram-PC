@@ -37,8 +37,10 @@
 #include <crl/crl_on_main.h>
 #include <rpl/variable.h>
 
+#include <memory>
 #include <string>
 #include <locale>
+#include <utility>
 #include <shlwapi.h>
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
@@ -1180,6 +1182,146 @@ void Handler::processPermissionRequests() {
 	}
 }
 
+constexpr auto kResourceSizeLimit = 8 * 1024 * 1024;
+constexpr auto kRecordingSizeLimit = 64 * 1024 * 1024;
+constexpr auto kRecordingFileLimit = 3000;
+constexpr auto kConcurrentResourceLimit = 32;
+
+struct ResourceRecording {
+	PageResources resources;
+	Fn<void(PageResources)> done;
+	int pending = 0;
+	qsizetype bytes = 0;
+
+	void finishIfReady() {
+		if (!pending && done) {
+			crl::on_main([
+				callback = std::exchange(done, {}),
+				result = std::move(resources)
+			]() mutable {
+				callback(std::move(result));
+			});
+		}
+	}
+};
+
+QString ResourceExtension(const QString &mime, const QString &path) {
+	if (mime == QStringLiteral("text/html")
+		|| mime == QStringLiteral("application/xhtml+xml")) {
+		return QStringLiteral("html");
+	} else if (mime == QStringLiteral("text/css")) {
+		return QStringLiteral("css");
+	} else if (mime.endsWith(QStringLiteral("javascript"))
+		|| mime.endsWith(QStringLiteral("ecmascript"))) {
+		return QStringLiteral("js");
+	} else if (mime == QStringLiteral("application/wasm")) {
+		return QStringLiteral("wasm");
+	} else if (mime.startsWith(QStringLiteral("image/"))) {
+		return mime == QStringLiteral("image/svg+xml")
+			? QStringLiteral("svg")
+			: mime.mid(6);
+	} else if (mime.startsWith(QStringLiteral("font/"))) {
+		return mime.mid(5);
+	} else if (mime.isEmpty() || mime == QStringLiteral("text/plain")
+		|| mime == QStringLiteral("application/octet-stream")) {
+		const auto suffix = path.section(QLatin1Char('.'), -1).toLower();
+		if (suffix == QStringLiteral("js") || suffix == QStringLiteral("mjs")
+			|| suffix == QStringLiteral("css")
+			|| suffix == QStringLiteral("wasm")) {
+			return suffix;
+		}
+	}
+	return {};
+}
+
+void RecordPageResource(
+		ICoreWebView2WebResourceResponseReceivedEventArgs *args,
+		const std::shared_ptr<ResourceRecording> &recording) {
+	auto request = winrt::com_ptr<ICoreWebView2WebResourceRequest>();
+	auto response = winrt::com_ptr<ICoreWebView2WebResourceResponseView>();
+	auto headers = winrt::com_ptr<ICoreWebView2HttpResponseHeaders>();
+	auto type = base::CoTaskMemString();
+	auto uri = base::CoTaskMemString();
+	auto status = 0;
+	auto hasType = FALSE;
+	if (FAILED(args->get_Request(request.put())) || !request
+		|| FAILED(request->get_Uri(uri.put())) || !uri
+		|| FAILED(args->get_Response(response.put())) || !response
+		|| FAILED(response->get_StatusCode(&status))
+		|| status < 200 || status >= 300
+		|| FAILED(response->get_Headers(headers.put())) || !headers
+		|| FAILED(headers->Contains(L"Content-Type", &hasType))
+		|| (hasType && FAILED(headers->GetHeader(L"Content-Type", type.put())))) {
+		return;
+	}
+	auto url = QUrl(QString::fromStdString(FromWide(uri)));
+	if (url.scheme() != QStringLiteral("https")
+		&& url.scheme() != QStringLiteral("http")) {
+		return;
+	}
+	const auto mime = (type ? QString::fromStdString(FromWide(type)) : QString())
+		.section(QLatin1Char(';'), 0, 0).trimmed().toLower();
+	const auto extension = ResourceExtension(mime, url.fileName());
+	if (extension.isEmpty()) {
+		return;
+	}
+	if (recording->pending >= kConcurrentResourceLimit
+		|| recording->resources.files.size() + recording->pending
+			>= kRecordingFileLimit
+		|| recording->bytes >= kRecordingSizeLimit) {
+		++recording->resources.skipped;
+		return;
+	}
+	// Keep resource locations without query strings, credentials or fragments.
+	url.setUserInfo(QString());
+	url.setQuery(QString());
+	url.setFragment(QString());
+	auto name = url.fileName();
+	const auto dot = name.lastIndexOf(QLatin1Char('.'));
+	if (dot > 0) {
+		name.truncate(dot);
+	}
+	name = (name.isEmpty() ? QStringLiteral("resource") : name.left(100))
+		+ QLatin1Char('.') + extension;
+	using Completed = ICoreWebView2WebResourceResponseViewGetContentCompletedHandler;
+	const auto callback = Microsoft::WRL::Callback<Completed>(
+		[recording, url = url.toString(QUrl::FullyEncoded), name](
+				HRESULT error,
+				IStream *stream) -> HRESULT {
+			auto content = QByteArray();
+			if (SUCCEEDED(error) && stream) {
+				char buffer[16 * 1024];
+				auto count = ULONG();
+				while (SUCCEEDED(error = stream->Read(
+						buffer, sizeof(buffer), &count)) && count) {
+					if (content.size() + count > kResourceSizeLimit
+						|| recording->bytes + content.size() + count
+							> kRecordingSizeLimit) {
+						error = E_FAIL;
+						break;
+					}
+					content.append(buffer, count);
+				}
+			}
+			if (SUCCEEDED(error) && stream) {
+				recording->bytes += content.size();
+				recording->resources.files.push_back({
+					name, url, std::move(content),
+				});
+			} else {
+				++recording->resources.skipped;
+			}
+			--recording->pending;
+			recording->finishIfReady();
+			return S_OK;
+		});
+	++recording->pending;
+	if (!callback || FAILED(response->GetContent(callback.Get()))) {
+		--recording->pending;
+		++recording->resources.skipped;
+	}
+}
+
 class Instance final : public Interface, public base::has_weak_ptr {
 public:
 	explicit Instance(Config &&config);
@@ -1192,6 +1334,11 @@ public:
 	void reload() override;
 	[[nodiscard]] bool canCapturePageArchive() const override;
 	bool capturePageArchive(Fn<void(QByteArray)> done) override;
+	void enablePageTools() override;
+	[[nodiscard]] bool canUsePageTools() const override;
+	bool openDeveloperTools() override;
+	bool startResourceRecording() override;
+	bool stopResourceRecording(Fn<void(PageResources)> done) override;
 
 	void init(std::string js) override;
 	void initAllFrames(std::string js) override;
@@ -1249,6 +1396,10 @@ private:
 	bool _initPending = false;
 	bool _processingSteps = false;
 	bool _hidden = false;
+	bool _pageToolsAllowed = false;
+	bool _pageToolsEnabled = false;
+	std::shared_ptr<ResourceRecording> _resourceRecording;
+	EventRegistrationToken _resourceResponseToken = {};
 	Fn<void()> _interactionHandler;
 	WNDPROC _originalWndProc = nullptr;
 
@@ -1262,7 +1413,8 @@ Instance::Instance(Config &&config)
 })
 , _window(MakeFramelessWindow())
 , _handle(HWND(_window->winId()))
-, _hidden(config.mode == WindowMode::Hidden) {
+, _hidden(config.mode == WindowMode::Hidden)
+, _pageToolsAllowed(!_hidden && config.restrictedOrigin.empty()) {
 	if (!_hidden) {
 		_widget.reset(
 			QWidget::createWindowContainer(
@@ -1425,14 +1577,27 @@ void Instance::processReadySteps() {
 						ICoreWebView2AcceleratorKeyPressedEventArgs *args
 						) -> HRESULT {
 					const auto that = weak.get();
-					if (!that || !that->_interactionHandler) {
+					if (!that) {
 						return S_OK;
 					}
 					auto kind = COREWEBVIEW2_KEY_EVENT_KIND{};
 					args->get_KeyEventKind(&kind);
 					if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
 						|| kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) {
-						that->_interactionHandler();
+						auto key = UINT();
+						args->get_VirtualKey(&key);
+						if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+							&& key == VK_F12
+							&& that->canUsePageTools()) {
+							args->put_Handled(TRUE);
+							crl::on_main([weak] {
+								if (const auto instance = weak.get()) {
+									instance->openDeveloperTools();
+								}
+							});
+						} else if (that->_interactionHandler) {
+							that->_interactionHandler();
+						}
 					}
 					return S_OK;
 				}).Get(),
@@ -1558,6 +1723,60 @@ bool Instance::capturePageArchive(Fn<void(QByteArray)> done) {
 		L"Page.captureSnapshot",
 		LR"({"format":"mhtml"})",
 		completed.Get()));
+}
+
+void Instance::enablePageTools() {
+	_pageToolsEnabled = _pageToolsAllowed;
+}
+
+bool Instance::canUsePageTools() const {
+	return _pageToolsEnabled && ready() && _handler->webview();
+}
+
+bool Instance::openDeveloperTools() {
+	return canUsePageTools()
+		&& SUCCEEDED(_handler->webview()->OpenDevToolsWindow());
+}
+
+bool Instance::startResourceRecording() {
+	if (!canUsePageTools() || _resourceRecording) {
+		return false;
+	}
+	using Received = ICoreWebView2WebResourceResponseReceivedEventHandler;
+	const auto recording = std::make_shared<ResourceRecording>();
+	const auto weak = base::make_weak(this);
+	const auto callback = Microsoft::WRL::Callback<Received>(
+		[weak, session = std::weak_ptr<ResourceRecording>(recording)](
+				ICoreWebView2*,
+				ICoreWebView2WebResourceResponseReceivedEventArgs *args
+				) -> HRESULT {
+			const auto instance = weak.get();
+			if (const auto current = session.lock()
+				; current && instance && instance->_resourceRecording == current) {
+				RecordPageResource(args, current);
+			}
+			return S_OK;
+		});
+	if (!callback || FAILED(_handler->webview()->add_WebResourceResponseReceived(
+			callback.Get(), &_resourceResponseToken))) {
+		return false;
+	}
+	_resourceRecording = recording;
+	return true;
+}
+
+bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
+	if (!_resourceRecording) {
+		return false;
+	}
+	const auto recording = std::exchange(_resourceRecording, nullptr);
+	if (canUsePageTools()) {
+		_handler->webview()->remove_WebResourceResponseReceived(
+			_resourceResponseToken);
+	}
+	recording->done = std::move(done);
+	recording->finishIfReady();
+	return true;
 }
 
 void Instance::init(std::string js) {

@@ -79,6 +79,20 @@ public:
 	virtual bool capturePageArchive(Fn<void(QByteArray)>) {
 		return false;
 	}
+	virtual void enablePageTools() {
+	}
+	[[nodiscard]] virtual bool canUsePageTools() const {
+		return false;
+	}
+	virtual bool openDeveloperTools() {
+		return false;
+	}
+	virtual bool startResourceRecording() {
+		return false;
+	}
+	virtual bool stopResourceRecording(Fn<void(PageResources)>) {
+		return false;
+	}
 
 	virtual void init(std::string js) = 0;
 
