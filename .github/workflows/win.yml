@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - codex/windows-release-87663a6
   workflow_dispatch:
     inputs:
       only_libs:
@@ -29,8 +30,8 @@ jobs:
     env:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: ${{ inputs.only_libs && 'true' || 'false' }}
-      BUILD_CONFIG: ${{ github.event_name == 'push' && 'Debug' || 'Release' }}
-      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && '-debug' || '' }}
+      BUILD_CONFIG: ${{ github.event_name == 'push' && github.ref_name == 'dev' && 'Debug' || 'Release' }}
+      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && github.ref_name == 'dev' && '-debug' || '' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
