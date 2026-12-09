@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_chat_participants.h"
 #include "api/api_premium.h" // MessageMoneyRestriction.
 #include "apiwrap.h"
+#include "ayu/ayu_settings.h"
 #include "base/random.h"
 #include "base/unixtime.h"
 #include "boxes/filters/edit_filter_chats_list.h"
@@ -540,7 +541,7 @@ void PeerListStories::updateFor(uint64 id, Counts counts) {
 
 void PeerListStories::process(not_null<PeerListRow*> row) {
 	const auto user = row->peer()->asUser();
-	if (!user) {
+	if (!_delegate || !user) {
 		return;
 	}
 	const auto stories = &_session->data().stories();
@@ -562,6 +563,9 @@ void PeerListStories::process(not_null<PeerListRow*> row) {
 }
 
 bool PeerListStories::handleClick(not_null<PeerData*> peer) {
+	if (!_delegate) {
+		return false;
+	}
 	const auto point = _delegate->peerListLastRowMousePosition();
 	const auto &st = _controller->computeListSt().item;
 	if (point && point->x() < st.photoPosition.x() + st.photoSize) {
@@ -578,6 +582,9 @@ bool PeerListStories::handleClick(not_null<PeerData*> peer) {
 }
 
 void PeerListStories::prepare(not_null<PeerListDelegate*> delegate) {
+	if (AyuSettings::getInstance().disableStories()) {
+		return;
+	}
 	_delegate = delegate;
 
 	_unreadBrush = PeerListStoriesGradient(_controller->computeListSt());

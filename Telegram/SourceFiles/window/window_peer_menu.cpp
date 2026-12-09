@@ -91,6 +91,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_memento.h"
 #include "inline_bots/bot_attach_web_view.h" // InlineBots::PeerType.
 #include "iv/editor/iv_editor_session.h"
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_app_config.h"
@@ -147,6 +148,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QApplication>
 
 // AyuGram includes
+#include "ayu/ayu_settings.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
@@ -322,6 +324,7 @@ private:
 	void addHidePromotion();
 	void addTogglePin();
 	void addToggleMuteSubmenu(bool addSeparator);
+	void addToggleSpyExclusion();
 	void addSupportInfo();
 	void addInfo();
 	void addPostStory();
@@ -619,6 +622,33 @@ void Filler::addToggleMuteSubmenu(bool addSeparator) {
 	if (addSeparator) {
 		_addAction(PeerMenuCallback::Args{ .isSeparator = true });
 	}
+}
+
+void Filler::addToggleSpyExclusion() {
+	const auto peer = _peer;
+	if (!peer || _topic || (!peer->isChat() && !peer->isMegagroup())) {
+		return;
+	}
+	const auto excluded = AyuSettings::getInstance().isSpyExcluded(peer);
+	const auto russian = Lang::Id().startsWith(u"ru"_q);
+	const auto text = excluded
+		? (russian ? u"Вернуть в Spy"_q : tr::lng_freezgram_spy_restore(tr::now))
+		: (russian ? u"Исключить из Spy"_q : tr::lng_freezgram_spy_exclude(tr::now));
+	_addAction(text, [=] {
+		auto &settings = AyuSettings::getInstance();
+		auto groups = settings.spyExcludedGroups();
+		const auto current = peer->migrateToOrMe();
+		if (excluded) {
+			groups.erase(peer->id.value);
+			groups.erase(current->id.value);
+			if (const auto previous = current->migrateFrom()) {
+				groups.erase(previous->id.value);
+			}
+		} else {
+			groups.emplace(current->id.value);
+		}
+		settings.setSpyExcludedGroups(std::move(groups));
+	}, &st::menuIconGroupsHide);
 }
 
 void Filler::addSupportInfo() {
@@ -1929,6 +1959,7 @@ void Filler::fillChatsListActions() {
 	addNewMembers();
 	addBoostChat();
 	addVideoChat();
+	addToggleSpyExclusion();
 	_addAction(PeerMenuCallback::Args{ .isSeparator = true });
 	addReport();
 	if (_peer->asChannel()->amIn()) {
@@ -1977,6 +2008,7 @@ void Filler::fillContextMenuActions() {
 		addInfo();
 	}
 	addToggleMuteSubmenu(false);
+	addToggleSpyExclusion();
 	addToggleUnreadMark();
 	addToggleTopicClosed();
 	addToggleFolder();
@@ -2010,6 +2042,7 @@ void Filler::fillSearchResultMenuActions() {
 
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
+	addToggleSpyExclusion();
 	AyuUi::AddAyuGramActions(_peer, _thread, _controller, _addAction);
 	addCreateTopic();
 	addInfo();
@@ -2040,6 +2073,7 @@ void Filler::fillHistoryActions() {
 
 void Filler::fillProfileActions() {
 	addTTLSubmenu(true);
+	addToggleSpyExclusion();
 	addSupportInfo();
 	addNewContact();
 	addShareContact();

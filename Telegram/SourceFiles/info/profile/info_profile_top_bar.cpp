@@ -122,6 +122,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 
 // AyuGram includes
+#include "ayu/ayu_settings.h"
 #include "ayu/ui/ayu_userpic.h"
 #include "ayu/utils/telegram_helpers.h"
 
@@ -3986,6 +3987,10 @@ void TopBar::paintPinnedToTopGifts(
 }
 
 void TopBar::setupStoryOutline(const QRect &geometry) {
+	if (_source != Source::Preview
+		&& AyuSettings::getInstance().disableStories()) {
+		return;
+	}
 	const auto user = _peer->asUser();
 	const auto channel = _peer->asChannel();
 	if (!user && !channel) {

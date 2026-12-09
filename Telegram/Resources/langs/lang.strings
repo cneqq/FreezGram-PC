@@ -9680,6 +9680,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_SaveDeletedMessages" = "Save Deleted Messages";
 "ayu_SaveMessagesHistory" = "Save Edits History";
 "lng_freezgram_spy_groups" = "Groups excluded from Spy";
+"lng_freezgram_spy_exclude" = "Exclude from Spy";
+"lng_freezgram_spy_restore" = "Remove Spy Exclusion";
 "lng_freezgram_spy_groups_about" = "Deleted messages and edits in the selected groups are no longer saved on any account.";
 "ayu_MessageSavingSaveMedia" = "Save Attachments";
 "ayu_MessageSavingSaveMediaHint" = "Configure chats & limits";
