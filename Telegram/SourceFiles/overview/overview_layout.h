@@ -239,7 +239,7 @@ private:
 	void ensureDataMediaCreated() const;
 	void setPixFrom(not_null<Image*> image);
 	void requestGoodPix();
-	void goodPixReady(QImage image, uint32 id);
+	void goodPixReady(QImage image);
 	[[nodiscard]] ClickHandlerPtr makeOpenPhotoHandler();
 	void clearSpoiler();
 
@@ -249,11 +249,10 @@ private:
 	mutable std::shared_ptr<Data::PhotoMedia> _dataMedia;
 	std::unique_ptr<Ui::SpoilerAnimation> _spoiler;
 
-	uint32 _goodRequestId = 0;
+	std::shared_ptr<QSize> _goodRequest;
 	QImage _pix;
 	QImage _hiddenBgCache;
 	bool _goodLoaded : 1 = false;
-	bool _goodRequested : 1 = false;
 	bool _sensitiveSpoiler : 1 = false;
 	bool _story : 1 = false;
 	bool _storyPinned : 1 = false;
@@ -363,7 +362,7 @@ private:
 	void ensureDataMediaCreated() const;
 	void updateStatusText();
 	void requestGoodPix(not_null<Image*> image);
-	void goodPixReady(QImage image, uint32 id);
+	void goodPixReady(QImage image);
 
 	const not_null<DocumentData*> _data;
 	PhotoData *_videoCover = nullptr;
@@ -377,11 +376,10 @@ private:
 	int _durationw = 0;
 	std::unique_ptr<Ui::SpoilerAnimation> _spoiler;
 
-	uint32 _goodRequestId = 0;
+	std::shared_ptr<QSize> _goodRequest;
 	QImage _pix;
 	QImage _hiddenBgCache;
 	bool _pixBlurred : 1 = true;
-	bool _goodRequested : 1 = false;
 	bool _sensitiveSpoiler : 1 = false;
 	bool _story : 1 = false;
 	bool _storyPinned : 1 = false;
