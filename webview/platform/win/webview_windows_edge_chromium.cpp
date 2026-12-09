@@ -1742,6 +1742,10 @@ bool Instance::startResourceRecording() {
 	if (!canUsePageTools() || _resourceRecording) {
 		return false;
 	}
+	const auto webview = _handler->webview().try_as<ICoreWebView2_2>();
+	if (!webview) {
+		return false;
+	}
 	using Received = ICoreWebView2WebResourceResponseReceivedEventHandler;
 	const auto recording = std::make_shared<ResourceRecording>();
 	const auto weak = base::make_weak(this);
@@ -1757,7 +1761,7 @@ bool Instance::startResourceRecording() {
 			}
 			return S_OK;
 		});
-	if (!callback || FAILED(_handler->webview()->add_WebResourceResponseReceived(
+	if (!callback || FAILED(webview->add_WebResourceResponseReceived(
 			callback.Get(), &_resourceResponseToken))) {
 		return false;
 	}
@@ -1771,8 +1775,9 @@ bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
 	}
 	const auto recording = std::exchange(_resourceRecording, nullptr);
 	if (canUsePageTools()) {
-		_handler->webview()->remove_WebResourceResponseReceived(
-			_resourceResponseToken);
+		if (const auto webview = _handler->webview().try_as<ICoreWebView2_2>()) {
+			webview->remove_WebResourceResponseReceived(_resourceResponseToken);
+		}
 	}
 	recording->done = std::move(done);
 	recording->finishIfReady();
