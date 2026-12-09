@@ -234,6 +234,9 @@ private:
 
 	bool createWebview(const Webview::ThemeParams &params);
 	void savePageArchive();
+	void openDeveloperTools();
+	void startResourceRecording(bool reload);
+	void stopResourceRecording();
 	void resetExternalShellIdentity();
 	[[nodiscard]] QWidget *webviewWindowForPopup() const;
 	void installExternalShellDocument();
@@ -349,6 +352,9 @@ private:
 	bool _hasSettingsButton = false;
 	bool _pageArchiveReady = false;
 	bool _savingPageArchive = false;
+	enum class ResourceRecording { None, Manual, Reload };
+	ResourceRecording _resourceRecording = ResourceRecording::None;
+	bool _savingResources = false;
 	bool _externalTitleBadgeVisible = false;
 	bool _externalShell = false;
 	bool _externalShellBootstrapped = false;

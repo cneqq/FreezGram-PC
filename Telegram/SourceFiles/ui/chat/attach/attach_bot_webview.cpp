@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
 #include "lang/lang_keys.h"
+#include "storage/storage_folder_archive.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_bot_downloads.h"
 #include "ui/chat/attach/attach_bot_webview_linux_shell.h"
@@ -47,16 +48,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_payments.h"
 
 #include <QtCore/QBuffer>
+#include <QtCore/QFile>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
 #include <QtCore/QSaveFile>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QUrl>
 #include <QtCore/QtMath>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtGui/QWindow>
 #include <QtGui/QScreen>
+#include <QShortcut>
+#include <crl/crl_async.h>
 
 #include <algorithm>
 #include <memory>
@@ -69,6 +74,78 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Ui::BotWebView {
 
 namespace {
+
+bool WriteResourceZip(const QString &path, Webview::PageResources resources) {
+	auto temporary = QTemporaryDir();
+	if (!temporary.isValid()) {
+		return false;
+	}
+	auto entries = Storage::ArchiveEntries();
+	auto manifest = QJsonArray();
+	const auto addEntry = [&](QString name, const QByteArray &content) {
+		const auto source = temporary.filePath(
+			QString::number(int(entries.list.size())));
+		auto file = QFile(source);
+		if (!file.open(QIODevice::WriteOnly)
+			|| file.write(content) != content.size()
+			|| !file.flush()) {
+			return false;
+		}
+		entries.total += content.size();
+		entries.list.push_back({
+			source, std::move(name), QDateTime::currentDateTime(), content.size(),
+		});
+		return true;
+	};
+	for (const auto &resource : resources.files) {
+		auto safeName = resource.name;
+		for (auto i = 0; i != safeName.size(); ++i) {
+			const auto ascii = safeName.at(i).unicode();
+			if (!((ascii >= 'a' && ascii <= 'z')
+				|| (ascii >= 'A' && ascii <= 'Z')
+				|| (ascii >= '0' && ascii <= '9')
+				|| ascii == '.' || ascii == '-' || ascii == '_')) {
+				safeName[i] = QLatin1Char('_');
+			}
+		}
+		const auto name = u"resources/"_q
+			+ QString::number(int(entries.list.size()) + 1)
+			+ u"-"_q + safeName;
+		if (!addEntry(name, resource.content)) {
+			return false;
+		}
+		manifest.push_back(QJsonObject{
+			{ u"file"_q, name },
+			{ u"url"_q, resource.url },
+		});
+	}
+	if (!addEntry(u"manifest.json"_q, QJsonDocument(QJsonObject{
+		{ u"resources"_q, manifest },
+		{ u"skipped"_q, resources.skipped },
+	}).toJson())) {
+		return false;
+	}
+	const auto archive = Storage::WriteArchive(
+		std::move(entries), 80 * 1024 * 1024, {});
+	if (archive.status != Storage::ArchiveWriteResult::Status::Done) {
+		return false;
+	}
+	auto source = QFile(archive.path);
+	auto output = QSaveFile(path);
+	auto written = int64(0);
+	if (source.open(QIODevice::ReadOnly) && output.open(QIODevice::WriteOnly)) {
+		while (written < archive.size) {
+			const auto chunk = source.read(1024 * 1024);
+			if (chunk.isEmpty() || output.write(chunk) != chunk.size()) {
+				break;
+			}
+			written += chunk.size();
+		}
+	}
+	source.close();
+	QFile::remove(archive.path);
+	return written == archive.size && output.commit();
+}
 
 constexpr auto kClipboardReadTimeout = crl::time(10000);
 constexpr auto kOpenLinkTimeout = crl::time(3000);
@@ -445,6 +522,9 @@ enum class SharedPanelMenuAction {
 	OpenBot,
 	Reload,
 	SavePage,
+	DeveloperTools,
+	SaveResources,
+	ToggleResourceRecording,
 	ShareGame,
 	Terms,
 	Privacy,
@@ -472,6 +552,10 @@ struct SharedPanelMenuBuildArgs {
 	const std::vector<DownloadsEntry> *downloads = nullptr;
 	bool hasSettings = false;
 	bool canSavePage = false;
+	bool canUsePageTools = false;
+	bool canSaveResources = false;
+	bool canToggleResourceRecording = false;
+	bool recordingResources = false;
 	MenuButtons buttons = {};
 };
 
@@ -479,6 +563,9 @@ struct SharedPanelMenuDispatchArgs {
 	Fn<void()> settings;
 	Fn<void()> reload;
 	Fn<void()> savePage;
+	Fn<void()> developerTools;
+	Fn<void()> saveResources;
+	Fn<void()> toggleResourceRecording;
 	Fn<void()> terms;
 	Fn<void()> privacy;
 	Fn<void(MenuButton)> menuButton;
@@ -495,6 +582,12 @@ struct SharedPanelMenuDispatchArgs {
 		return u"reload"_q;
 	case SharedPanelMenuAction::SavePage:
 		return u"save_page"_q;
+	case SharedPanelMenuAction::DeveloperTools:
+		return u"developer_tools"_q;
+	case SharedPanelMenuAction::SaveResources:
+		return u"save_resources"_q;
+	case SharedPanelMenuAction::ToggleResourceRecording:
+		return u"toggle_resource_recording"_q;
 	case SharedPanelMenuAction::ShareGame:
 		return u"share_game"_q;
 	case SharedPanelMenuAction::Terms:
@@ -561,6 +654,12 @@ struct ParsedSharedPanelMenuAction {
 		return { SharedPanelMenuAction::Reload };
 	} else if (id == u"save_page"_q) {
 		return { SharedPanelMenuAction::SavePage };
+	} else if (id == u"developer_tools"_q) {
+		return { SharedPanelMenuAction::DeveloperTools };
+	} else if (id == u"save_resources"_q) {
+		return { SharedPanelMenuAction::SaveResources };
+	} else if (id == u"toggle_resource_recording"_q) {
+		return { SharedPanelMenuAction::ToggleResourceRecording };
 	} else if (id == u"share_game"_q) {
 		return { SharedPanelMenuAction::ShareGame };
 	} else if (id == u"terms"_q) {
@@ -611,6 +710,21 @@ void DispatchSharedPanelMenuAction(
 	case SharedPanelMenuAction::SavePage:
 		if (dispatch.savePage) {
 			dispatch.savePage();
+		}
+		break;
+	case SharedPanelMenuAction::DeveloperTools:
+		if (dispatch.developerTools) {
+			dispatch.developerTools();
+		}
+		break;
+	case SharedPanelMenuAction::SaveResources:
+		if (dispatch.saveResources) {
+			dispatch.saveResources();
+		}
+		break;
+	case SharedPanelMenuAction::ToggleResourceRecording:
+		if (dispatch.toggleResourceRecording) {
+			dispatch.toggleResourceRecording();
 		}
 		break;
 	case SharedPanelMenuAction::ShareGame:
@@ -740,6 +854,28 @@ void DispatchSharedPanelMenuAction(
 			.id = SharedPanelMenuActionId(SharedPanelMenuAction::SavePage),
 			.text = tr::lng_bot_save_page(tr::now),
 			.icon = &st::menuIconDownload,
+		});
+	}
+	if (args.canUsePageTools) {
+		result.push_back({
+			.id = SharedPanelMenuActionId(SharedPanelMenuAction::DeveloperTools),
+			.text = tr::lng_bot_developer_tools(tr::now),
+		});
+	}
+	if (args.canSaveResources) {
+		result.push_back({
+			.id = SharedPanelMenuActionId(SharedPanelMenuAction::SaveResources),
+			.text = tr::lng_bot_save_resources(tr::now),
+			.icon = &st::menuIconDownload,
+		});
+	}
+	if (args.canToggleResourceRecording) {
+		result.push_back({
+			.id = SharedPanelMenuActionId(
+				SharedPanelMenuAction::ToggleResourceRecording),
+			.text = args.recordingResources
+				? tr::lng_bot_record_resources_stop(tr::now)
+				: tr::lng_bot_record_resources_start(tr::now),
 		});
 	}
 	if (args.buttons & MenuButton::ShareGame) {
@@ -1736,6 +1872,13 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 		return true;
 	}
 
+	const auto developerShortcut = new QShortcut(
+		QKeySequence(Qt::Key_F12), _widget.get());
+	QObject::connect(
+		developerShortcut,
+		&QShortcut::activated,
+		_widget.get(),
+		[=] { openDeveloperTools(); });
 	const auto dispatch = SharedPanelMenuDispatchArgs{
 		.settings = [=] {
 			_lastUserInteraction = crl::now();
@@ -1752,6 +1895,15 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			}
 		},
 		.savePage = [=] { savePageArchive(); },
+		.developerTools = [=] { openDeveloperTools(); },
+		.saveResources = [=] { startResourceRecording(true); },
+		.toggleResourceRecording = [=] {
+			if (_resourceRecording != ResourceRecording::None) {
+				stopResourceRecording();
+			} else {
+				startResourceRecording(false);
+			}
+		},
 		.terms = [=] {
 			_delegate->botOpenTermsOfService();
 		},
@@ -1768,6 +1920,8 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	_widget->setMenuAllowed([=](
 			const Ui::Menu::MenuCallback &callback) {
 		const auto &downloads = _delegate->botDownloads(true);
+		const auto pageTools = _webview && _webview->window.canUsePageTools();
+		const auto recording = _resourceRecording != ResourceRecording::None;
 		const auto items = BuildSharedPanelMenuItems({
 			.downloads = &downloads,
 			.hasSettings = _webview
@@ -1777,6 +1931,11 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 				&& !_savingPageArchive
 				&& _webview
 				&& _webview->window.canCapturePageArchive(),
+			.canUsePageTools = pageTools,
+			.canSaveResources = pageTools && _pageArchiveReady
+				&& !recording && !_savingResources,
+			.canToggleResourceRecording = pageTools && !_savingResources,
+			.recordingResources = recording,
 			.buttons = _menuButtons,
 		});
 		FillNativeSharedPanelMenu(
@@ -2273,6 +2432,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 	}
 	_externalWindowCloseRequested = false;
 	_pageArchiveReady = false;
+	_resourceRecording = ResourceRecording::None;
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
@@ -2296,6 +2456,9 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 				: QString(),
 		});
 	const auto raw = &_webview->window;
+	if (!_externalShell) {
+		raw->enablePageTools();
+	}
 
 	const auto bottom = _webviewBottom.get();
 	QObject::connect(container, &QObject::destroyed, [=] {
@@ -2601,6 +2764,9 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 	raw->setNavigationDoneHandler([=](bool success) {
 		_pageArchiveReady = success;
 		hideWebviewProgress();
+		if (_resourceRecording == ResourceRecording::Reload) {
+			stopResourceRecording();
+		}
 		if (_externalShell && !_externalShellBootstrapped) {
 			if (!success) {
 				invalidateExternalShellSession();
@@ -3860,6 +4026,87 @@ void Panel::savePageArchive() {
 			crl::guard(this, [=] { _savingPageArchive = false; }));
 	});
 	if (!_webview->window.capturePageArchive(captured)) {
+		failed();
+	}
+}
+
+void Panel::openDeveloperTools() {
+	if (_webview && _webview->window.canUsePageTools()
+		&& !_webview->window.openDeveloperTools()) {
+		showToast({ tr::lng_bot_developer_tools_failed(tr::now) });
+	}
+}
+
+void Panel::startResourceRecording(bool reload) {
+	if (_savingResources || _resourceRecording != ResourceRecording::None
+		|| !_webview) {
+		return;
+	}
+	if (!_webview->window.startResourceRecording()) {
+		showToast({ tr::lng_bot_record_resources_failed(tr::now) });
+		return;
+	}
+	_resourceRecording = reload
+		? ResourceRecording::Reload
+		: ResourceRecording::Manual;
+	showToast({ reload
+		? tr::lng_bot_record_resources_reloading(tr::now)
+		: tr::lng_bot_record_resources_started(tr::now) });
+	if (reload) {
+		_webview->window.reload();
+	}
+}
+
+void Panel::stopResourceRecording() {
+	if (_resourceRecording == ResourceRecording::None || !_webview) {
+		return;
+	}
+	_resourceRecording = ResourceRecording::None;
+	_savingResources = true;
+	const auto failed = [=] {
+		_savingResources = false;
+		showToast({ tr::lng_bot_record_resources_failed(tr::now) });
+	};
+	const auto captured = crl::guard(this, [=](Webview::PageResources data) {
+		if (data.files.empty()) {
+			_savingResources = false;
+			showToast({ data.skipped
+				? tr::lng_bot_record_resources_failed(tr::now)
+				: tr::lng_bot_record_resources_empty(tr::now) });
+			return;
+		}
+		FileDialog::GetWritePath(
+			_widget.get(),
+			tr::lng_bot_save_resources(tr::now),
+			u"ZIP (*.zip)"_q,
+			u"mini-app-resources.zip"_q,
+			crl::guard(this, [=, data = std::move(data)](QString path) mutable {
+				const auto partial = data.skipped != 0;
+				auto finished = crl::guard(this, [=](bool success) {
+					if (!success) {
+						failed();
+						return;
+					}
+					_savingResources = false;
+					showToast({ partial
+						? tr::lng_bot_record_resources_partial(tr::now)
+						: tr::lng_bot_record_resources_done(tr::now) });
+				});
+				crl::async([
+					path = std::move(path),
+					data = std::move(data),
+					finished = std::move(finished)
+				]() mutable {
+					const auto success = WriteResourceZip(path, std::move(data));
+					crl::on_main([
+						finished = std::move(finished),
+						success
+					]() mutable { finished(success); });
+				});
+			}),
+			crl::guard(this, [=] { _savingResources = false; }));
+	});
+	if (!_webview->window.stopResourceRecording(captured)) {
 		failed();
 	}
 }
