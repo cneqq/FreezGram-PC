@@ -16,7 +16,11 @@
 #include "ayu/ui/settings/settings_filters.h"
 #include "ayu/ui/settings/settings_general.h"
 #include "ayu/ui/settings/settings_other.h"
+#include "core/application.h"
+#include "core/file_utilities.h"
 #include "core/version.h"
+#include "lang/lang_keys.h"
+#include "settings/sections/settings_active_sessions.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "styles/style_ayu_settings.h"
@@ -31,6 +35,10 @@
 #include "window/window_session_controller_link_info.h"
 
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QUrl>
 
 namespace Settings {
 
@@ -174,6 +182,119 @@ void BuildLinks(SectionBuilder &builder) {
 	builder.addSkip();
 }
 
+[[nodiscard]] QString SessionsText(QString russian, QString english) {
+	return Lang::Id().startsWith(u"ru"_q) ? russian : english;
+}
+
+[[nodiscard]] QString SessionsDirectory() {
+	return QDir(cWorkingDir()).absoluteFilePath(u"sessions"_q);
+}
+
+void ChooseSessionFile(not_null<Window::SessionController*> controller) {
+	FileDialog::GetOpenPath(
+		Core::App().getFileDialogParent(),
+		SessionsText(u"Выбрать файл сессии"_q, u"Choose a session file"_q),
+		u"Session files (*.session *.zip)"_q,
+		crl::guard(controller, [=](FileDialog::OpenResult &&result) {
+			if (result.paths.isEmpty()) {
+				return;
+			}
+			const auto info = QFileInfo(result.paths.front());
+			const auto path = info.absoluteFilePath();
+			const auto extension = info.suffix().toLower();
+			const auto valid = [&] {
+				auto file = QFile(path);
+				if (!info.isFile() || !file.open(QIODevice::ReadOnly)) {
+					return false;
+				}
+				const auto header = file.read(16);
+				return (extension == u"session"_q
+					&& header == QByteArray("SQLite format 3", 16))
+					|| (extension == u"zip"_q && header.startsWith("PK\x03\x04"));
+			}();
+			if (!valid) {
+				controller->showToast(SessionsText(
+					u"Не удалось распознать формат файла"_q,
+					u"Could not recognize the file format"_q));
+				return;
+			}
+			const auto directory = SessionsDirectory();
+			const auto destination = QDir(directory).filePath(info.fileName());
+			if (QFileInfo::exists(destination)) {
+				controller->showToast(SessionsText(
+					u"В папке sessions уже есть файл с таким именем"_q,
+					u"A file with this name already exists in sessions"_q));
+				return;
+			}
+			const auto done = crl::guard(controller, [=](bool copied) {
+				controller->showToast(copied
+					? SessionsText(u"Файл скопирован в sessions"_q, u"File copied to sessions"_q)
+					: SessionsText(u"Не удалось скопировать файл"_q, u"Could not copy the file"_q));
+			});
+			crl::async([=] {
+				const auto copied = QDir().mkpath(directory)
+					&& QFile::copy(path, destination);
+				crl::on_main([=] { done(copied); });
+			});
+		}));
+}
+
+const auto kSessionsMeta = BuildHelper({
+	.id = FreezGramSessions::Id(),
+	.parentId = AyuMain::Id(),
+	.title = u"Session tools"_q,
+	.icon = &st::menuIconDevices,
+}, [](SectionBuilder &builder) {
+	const auto controller = builder.controller();
+	builder.addSkip();
+	builder.addButton({
+		.id = u"freezgram/sessions/copy"_q,
+		.title = rpl::single(SessionsText(
+			u"Скопировать файл в sessions"_q,
+			u"Copy file to sessions"_q)),
+		.icon = { &st::menuIconAddToFolder },
+		.onClick = [=] { ChooseSessionFile(controller); },
+	});
+	builder.addButton({
+		.id = u"freezgram/sessions/folder"_q,
+		.title = rpl::single(SessionsText(
+			u"Открыть папку sessions"_q,
+			u"Open sessions folder"_q)),
+		.icon = { &st::menuIconShowInFolder },
+		.onClick = [=] {
+			const auto directory = SessionsDirectory();
+			if (!QDir().mkpath(directory)
+				|| !QDesktopServices::openUrl(QUrl::fromLocalFile(directory))) {
+				controller->showToast(SessionsText(
+					u"Не удалось открыть папку sessions"_q,
+					u"Could not open the sessions folder"_q));
+			}
+		},
+	});
+	if (Core::App().domain().accounts().size()
+		< Core::App().domain().maxAccounts()) {
+		builder.addButton({
+			.id = u"freezgram/sessions/signIn"_q,
+			.title = tr::lng_menu_add_account(),
+			.icon = { &st::menuIconAddAccount },
+			.onClick = [=] {
+				Core::App().setActivePrimaryWindow(&controller->window());
+				Core::App().domain().addActivated(MTP::Environment{});
+			},
+		});
+	}
+	const auto showOther = builder.showOther();
+	builder.addButton({
+		.id = u"freezgram/sessions/devices"_q,
+		.title = rpl::single(SessionsText(
+			u"Активные сессии Telegram"_q,
+			u"Active Telegram sessions"_q)),
+		.icon = { &st::menuIconDevices },
+		.onClick = [=] { showOther(SessionsId()); },
+	});
+	builder.addSkip();
+});
+
 const auto kMeta = BuildHelper({
 	.id = AyuMain::Id(),
 	.parentId = MainId(),
@@ -204,6 +325,23 @@ void AyuMain::setupContent() {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 	build(content, kMeta.build);
 	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> FreezGramSessionsTitle() {
+	return rpl::single(SessionsText(u"Инструменты сессий"_q, u"Session tools"_q));
+}
+
+FreezGramSessions::FreezGramSessions(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kSessionsMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> FreezGramSessions::title() {
+	return FreezGramSessionsTitle();
 }
 
 Type AyuMainId() {

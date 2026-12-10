@@ -26,6 +26,16 @@ private:
 	void setupContent();
 };
 
+class FreezGramSessions final : public Section<FreezGramSessions> {
+public:
+	FreezGramSessions(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+};
+
+[[nodiscard]] rpl::producer<QString> FreezGramSessionsTitle();
 [[nodiscard]] Type AyuMainId();
 
 } // namespace Settings

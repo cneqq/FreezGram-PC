@@ -898,6 +898,13 @@ void MainMenu::setupMenu() {
 		controller->showSettings();
 	});
 
+	addAction(
+		Settings::FreezGramSessionsTitle(),
+		{ &st::menuIconDevices }
+	)->setClickedCallback([=] {
+		controller->showSettings(Settings::FreezGramSessions::Id());
+	});
+
 	if (settings.showNightModeToggleInDrawer()) {
 
 	_nightThemeToggle = addAction(
