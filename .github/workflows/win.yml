@@ -101,7 +101,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $repo = Join-Path $env:TBUILD $env:REPO_NAME
           Copy-Item -LiteralPath (Join-Path $repo 'Telegram/Resources/ayu/session_tools.py') -Destination $artifact
-          & (Join-Path $artifact 'python.exe') -I -B -c "import ast, pathlib, sys, tkinter; from opentele.td import TDesktop; from opentele.tl import TelegramClient; from telethon.errors import SessionPasswordNeededError; tkinter.Tcl().eval('package require Tk'); ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))" (Join-Path $artifact 'session_tools.py')
+          & (Join-Path $artifact 'python.exe') -I -B -c "import ast, pathlib, sys, tkinter; from opentele.td import TDesktop; from opentele.tl import TelegramClient; from telethon.errors import SessionPasswordNeededError; root = tkinter.Tk(); root.withdraw(); root.destroy(); ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))" (Join-Path $artifact 'session_tools.py')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: First set up.
