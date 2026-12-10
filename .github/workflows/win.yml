@@ -68,6 +68,42 @@ jobs:
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
+      - name: Set up Python for the session tools.
+        if: env.ONLY_CACHE == 'false' && ((env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly'))
+        uses: actions/setup-python@v7
+        id: session-python
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+          update-environment: false
+
+      - name: Bundle and check the session tools.
+        if: env.ONLY_CACHE == 'false' && ((env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly'))
+        shell: pwsh
+        env:
+          SESSION_PYTHON: ${{ steps.session-python.outputs.python-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Split-Path -Parent $env:SESSION_PYTHON
+          $artifact = Join-Path $env:GITHUB_WORKSPACE 'artifact/session-tools'
+          $library = Join-Path $artifact 'Lib'
+          New-Item -ItemType Directory -Path $library -Force | Out-Null
+          foreach ($part in 'python.exe', 'pythonw.exe', 'DLLs', 'tcl', 'LICENSE.txt') {
+            Copy-Item -LiteralPath (Join-Path $source $part) -Destination $artifact -Recurse
+          }
+          Get-ChildItem -LiteralPath $source -Filter '*.dll' |
+            Copy-Item -Destination $artifact
+          Get-ChildItem -LiteralPath (Join-Path $source 'Lib') |
+            Where-Object Name -NotIn 'site-packages', 'test', 'ensurepip', '__pycache__' |
+            Copy-Item -Destination $library -Recurse
+          $packages = Join-Path $library 'site-packages'
+          & $env:SESSION_PYTHON -m pip install --disable-pip-version-check --no-compile --target $packages 'opentele==1.15.1' 'Telethon==1.36.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $repo = Join-Path $env:TBUILD $env:REPO_NAME
+          Copy-Item -LiteralPath (Join-Path $repo 'Telegram/Resources/ayu/session_tools.py') -Destination $artifact
+          & (Join-Path $artifact 'python.exe') -I -B -c "import ast, pathlib, sys, tkinter; from opentele.td import TDesktop; from opentele.tl import TelegramClient; from telethon.errors import SessionPasswordNeededError; tkinter.Tcl().eval('package require Tk'); ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))" (Join-Path $artifact 'session_tools.py')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: First set up.
         shell: bash
         run: |
@@ -311,7 +347,7 @@ jobs:
         if: env.ONLY_CACHE == 'false' && ((env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly'))
         run: |
           set OUT=%TBUILD%\%REPO_NAME%\out\%BUILD_CONFIG%
-          mkdir artifact
+          if not exist artifact mkdir artifact
           move %OUT%\FreezGram.exe artifact\FreezGram.exe
           if errorlevel 1 exit /b 1
           xcopy %OUT%\modules artifact\modules\ /E /I /Y

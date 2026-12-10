@@ -252,7 +252,28 @@ void ChooseSessionFile(not_null<Window::SessionController*> controller) {
 
 void OpenSessionConverter(
 		not_null<Window::SessionController*> controller,
-		bool savedAccounts = false) {
+		QString mode = {}) {
+	const auto arguments = QStringList{
+		SessionsDirectory(),
+		QCoreApplication::applicationFilePath(),
+		std::move(mode),
+	};
+#ifdef Q_OS_WIN
+	const auto tools = QDir(QCoreApplication::applicationDirPath())
+		.filePath(u"session-tools"_q);
+	const auto helper = QDir(tools).filePath(u"session_tools.py"_q);
+	const auto python = QDir(tools).filePath(u"pythonw.exe"_q);
+	if (QFileInfo::exists(helper) && QFileInfo::exists(python)
+		&& QProcess::startDetached(
+			python,
+			QStringList{ u"-I"_q, u"-B"_q, helper } + arguments,
+			tools)) {
+		return;
+	}
+	controller->showToast(SessionsText(
+		u"Распакуйте папку session-tools рядом с FreezGram.exe"_q,
+		u"Extract session-tools next to FreezGram.exe"_q));
+#else
 	auto script = QFile(u":/gui/ayu/session_tools.py"_q);
 	if (!script.open(QIODevice::ReadOnly)) {
 		controller->showToast(SessionsText(
@@ -260,30 +281,20 @@ void OpenSessionConverter(
 			u"Could not open the session helper"_q));
 		return;
 	}
-	const auto arguments = QStringList{
+	const auto runtimeArgs = QStringList{
 		u"-E"_q,
 		u"-P"_q,
 		u"-c"_q,
 		QString::fromUtf8(script.readAll()),
-		SessionsDirectory(),
-		QCoreApplication::applicationFilePath(),
-		savedAccounts ? u"accounts"_q : QString(),
-	};
-#ifdef Q_OS_WIN
-	const auto programs = { u"pyw"_q, u"pythonw"_q, u"python"_q };
-#else
-	const auto programs = { u"python3"_q };
-#endif
-	for (const auto &program : programs) {
-		const auto executable = QStandardPaths::findExecutable(program);
-		if (!executable.isEmpty()
-			&& QProcess::startDetached(executable, arguments)) {
-			return;
-		}
+	} + arguments;
+	const auto python = QStandardPaths::findExecutable(u"python3"_q);
+	if (!python.isEmpty() && QProcess::startDetached(python, runtimeArgs)) {
+		return;
 	}
 	controller->showToast(SessionsText(
 		u"Установите Python 3.11+ с Tkinter для инструментов сессий"_q,
 		u"Install Python 3.11+ with Tkinter to use the session tools"_q));
+#endif
 }
 
 const auto kToolsMeta = BuildHelper({
@@ -358,7 +369,15 @@ const auto kSessionsMeta = BuildHelper({
 			u"Открыть сохранённый аккаунт"_q,
 			u"Open a saved account"_q)),
 		.icon = { &st::menuIconDevices },
-		.onClick = [=] { OpenSessionConverter(controller, true); },
+		.onClick = [=] { OpenSessionConverter(controller, u"accounts"_q); },
+	});
+	builder.addButton({
+		.id = u"freezgram/sessions/quickActions"_q,
+		.title = rpl::single(SessionsText(
+			u"Быстрые кнопки"_q,
+			u"Quick actions"_q)),
+		.icon = { &st::menuIconDevices },
+		.onClick = [=] { OpenSessionConverter(controller, u"quick"_q); },
 	});
 	builder.addButton({
 		.id = u"freezgram/sessions/conversion"_q,

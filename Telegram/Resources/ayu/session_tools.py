@@ -17,30 +17,68 @@ class SessionError(Exception):
     pass
 
 
-def copy_database(source, output):
+def session_database(source):
     if not source.is_file():
         raise SessionError("Файл сессии не найден.")
-    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        fields = {row[1] for row in db.execute("PRAGMA table_info(sessions)")}
-        if not {"dc_id", "server_address", "port", "auth_key"} <= fields:
-            raise SessionError("Это не база сессии Telethon.")
+    return closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True))
+
+
+def validate_session_database(db):
+    fields = {row[1] for row in db.execute("PRAGMA table_info(sessions)")}
+    if not {"dc_id", "server_address", "port", "auth_key"} <= fields:
+        raise SessionError("Это не база сессии Telethon.")
+
+
+def copy_database(source, output):
+    with session_database(source) as db:
+        validate_session_database(db)
         with closing(sqlite3.connect(output)) as backup:
             db.backup(backup)
 
 
+def tdata_members(archive):
+    members = archive.infolist()
+    if len(members) > 4096 or sum(item.file_size for item in members) > 256 * 1024**2:
+        raise SessionError("Архив превышает лимит распаковки.")
+    entries = []
+    folders = set()
+    for item in members:
+        pieces = tuple(item.filename.rstrip("/").split("/"))
+        if any(
+            not piece or piece in {".", ".."} or any(char in piece for char in "\\:")
+            or piece.endswith((" ", ".")) or PureWindowsPath(piece).is_reserved()
+            for piece in pieces
+        ):
+            raise SessionError("В архиве есть недопустимый путь.")
+        if not item.is_dir() and pieces[-1] in {"key_datas", "key_data"}:
+            folders.add(pieces[:-1])
+        entries.append((item, pieces))
+    if len(folders) != 1:
+        raise SessionError("В архиве должна быть одна папка tdata.")
+    return entries, folders.pop()
+
+
+def describe_session(source):
+    if not source.is_file():
+        raise SessionError("Файл сессии не найден.")
+    if source.suffix.lower() == ".session":
+        with session_database(source) as db:
+            validate_session_database(db)
+            centers = sorted({row[0] for row in db.execute(
+                "SELECT dc_id FROM sessions WHERE typeof(dc_id) = 'integer'"
+            )})
+        return "Формат: Telethon" + (" · Дата-центр: " + ", ".join(map(str, centers)) if centers else "")
+    if source.suffix.lower() != ".zip":
+        raise SessionError("Выберите .session или ZIP с tdata.")
+    with zipfile.ZipFile(source) as archive:
+        _, folder = tdata_members(archive)
+    return "Формат: ZIP с tdata · Папка: " + ("/".join(folder) or "корень архива")
+
+
 def unpack_tdata(source, target):
     with zipfile.ZipFile(source) as archive:
-        members = archive.infolist()
-        if len(members) > 4096 or sum(item.file_size for item in members) > 256 * 1024**2:
-            raise SessionError("Архив превышает лимит распаковки.")
-        for item in members:
-            pieces = item.filename.rstrip("/").split("/")
-            if any(
-                not piece or piece in {".", ".."} or any(char in piece for char in "\\:")
-                or piece.endswith((" ", ".")) or PureWindowsPath(piece).is_reserved()
-                for piece in pieces
-            ):
-                raise SessionError("В архиве есть недопустимый путь.")
+        entries, folder = tdata_members(archive)
+        for item, pieces in entries:
             output = target.joinpath(*pieces)
             if item.is_dir():
                 output.mkdir(parents=True, exist_ok=True)
@@ -48,10 +86,29 @@ def unpack_tdata(source, target):
                 output.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(item) as data, output.open("xb") as file:
                     shutil.copyfileobj(data, file)
-    candidates = {entry.parent for name in ("key_datas", "key_data") for entry in target.rglob(name) if entry.is_file()}
-    if len(candidates) != 1:
-        raise SessionError("В архиве должна быть одна папка tdata.")
-    return candidates.pop()
+    return target.joinpath(*folder)
+
+
+def set_explorer_actions(directory, executable, enabled):
+    import winreg
+
+    args = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+            str(directory), executable, "quick"]
+    command = subprocess.list2cmdline(args) + ' "%1"'
+    for extension in (".session", ".zip"):
+        key = rf"Software\Classes\SystemFileAssociations\{extension}\shell\FreezGram.OpenSession"
+        if enabled:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as action:
+                winreg.SetValueEx(action, "MUIVerb", 0, winreg.REG_SZ, "Открыть аккаунт в FreezGram")
+                winreg.SetValueEx(action, "Icon", 0, winreg.REG_SZ, executable)
+                with winreg.CreateKey(action, "command") as handler:
+                    winreg.SetValueEx(handler, "", 0, winreg.REG_SZ, command)
+        else:
+            for subkey in (key + "\\command", key):
+                try:
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, subkey)
+                except FileNotFoundError:
+                    pass
 
 
 def save_result(source, directory, extension):
@@ -65,7 +122,7 @@ async def request(awaitable):
 
 
 class SessionTools:
-    def __init__(self, root, directory, dependencies, executable, saved_accounts=False):
+    def __init__(self, root, directory, dependencies, executable, mode="", source=None):
         self.root = root
         self.directory = directory
         self.executable = executable
@@ -74,25 +131,44 @@ class SessionTools:
         self.task = None
         self.buttons = []
         self.status = tk.StringVar(value=str(directory))
+        self.saved = None
+        self.source = source
+        self.selected = tk.StringVar(value=source.name if source else "Файл не выбран")
 
         frame = ttk.Frame(root, padding=16)
         frame.grid(sticky="nsew")
         frame.columnconfigure(0, weight=1)
-        ttk.Label(frame, text="Сохранённые аккаунты").grid(sticky="w")
-        self.saved = ttk.Combobox(frame, state="readonly", width=52)
-        self.saved.grid(sticky="ew", pady=(4, 2))
-        self.refresh_accounts()
-        for label, action in (
-            ("Открыть аккаунт в FreezGram", self.open_saved),
-            ("Проверить сессию", self.check),
-            ("Telethon .session → tdata.zip", self.convert_to_tdata),
-            ("tdata.zip → Telethon .session", self.convert_to_session),
-            ("Создать и сохранить сессию Telegram", self.create),
-        ):
+        if mode == "quick":
+            ttk.Label(frame, textvariable=self.selected, wraplength=480).grid(sticky="w")
+            actions = (
+                ("Выбрать файл…", self.select_quick_file),
+                ("Открыть аккаунт в FreezGram", self.open_quick_account),
+                ("Посмотреть сведения о сессии", self.inspect_quick),
+                ("Проверить, кому принадлежит сессия", self.check_quick),
+                ("Сохранить сессию в папку…", self.copy_quick),
+            )
+            if sys.platform == "win32" and executable and "__file__" in globals():
+                actions += (
+                    ("Добавить быстрые действия в Проводник", self.enable_explorer),
+                    ("Убрать быстрые действия из Проводника", self.disable_explorer),
+                )
+        else:
+            ttk.Label(frame, text="Сохранённые аккаунты").grid(sticky="w")
+            self.saved = ttk.Combobox(frame, state="readonly", width=52)
+            self.saved.grid(sticky="ew", pady=(4, 2))
+            self.refresh_accounts()
+            actions = (
+                ("Открыть аккаунт в FreezGram", self.open_saved),
+                ("Проверить сессию", self.check),
+                ("Telethon .session → tdata.zip", self.convert_to_tdata),
+                ("tdata.zip → Telethon .session", self.convert_to_session),
+                ("Создать и сохранить сессию ТГ", self.create),
+            )
+        for label, action in actions:
             button = ttk.Button(frame, text=label, command=lambda action=action: self.start(action))
             button.grid(sticky="ew", pady=3)
             self.buttons.append(button)
-            if saved_accounts and action == self.open_saved:
+            if mode == "accounts" and action == self.open_saved:
                 button.focus_set()
         ttk.Label(frame, textvariable=self.status, wraplength=480).grid(sticky="w", pady=(12, 0))
 
@@ -124,7 +200,8 @@ class SessionTools:
         except (Exception, self.conversion_error) as error:
             self.status.set(f"Операция завершилась ошибкой ({type(error).__name__}).")
         self.task = None
-        self.refresh_accounts()
+        if self.saved is not None:
+            self.refresh_accounts()
         for button in self.buttons:
             button.configure(state="normal")
 
@@ -195,17 +272,20 @@ class SessionTools:
             await self.close_client(client)
         return True
 
-    async def check(self):
+    def choose_session(self):
         path = filedialog.askopenfilename(
             parent=self.root, initialdir=self.directory,
-            filetypes=[("Telegram session", "*.session *.zip")],
+            filetypes=[("Сессии ТГ", "*.session *.zip")],
         )
-        if not path:
+        return Path(path) if path else None
+
+    async def check(self, source=None):
+        source = source or self.choose_session()
+        if source is None:
             return None
         api = self.ask_api()
         if api is None:
             return None
-        source = Path(path)
         with self.workdir() as work:
             database = Path(work) / "check.session"
             if source.suffix.lower() == ".zip":
@@ -283,11 +363,13 @@ class SessionTools:
         name = self.saved.get()
         if not name or Path(name).name != name or name in {".", ".."}:
             raise SessionError("Выберите сохранённый аккаунт.")
+        return await self.open_profile(name, self.directory / name)
+
+    async def open_profile(self, name, source):
         if not self.executable:
             raise SessionError("Откройте помощник из FreezGram.")
         profile = self.directory / ".profiles" / name
         if not (profile / "tdata").is_dir():
-            source = self.directory / name
             with self.workdir() as work:
                 temporary = Path(work)
                 if source.suffix.lower() == ".zip":
@@ -324,6 +406,65 @@ class SessionTools:
         )
         return f"Открыт профиль FreezGram: {name}"
 
+    def quick_source(self):
+        if self.source is None:
+            raise SessionError("Сначала выберите файл сессии.")
+        return self.source
+
+    async def select_quick_file(self):
+        source = self.choose_session()
+        if source is not None:
+            description = describe_session(source)
+            self.source = source
+            self.selected.set(source.name)
+            return description
+        return None
+
+    async def inspect_quick(self):
+        return describe_session(self.quick_source())
+
+    async def check_quick(self):
+        return await self.check(self.quick_source())
+
+    async def open_quick_account(self):
+        source = self.quick_source()
+        if source.parent == self.directory:
+            return await self.open_profile(source.name, source)
+        name = f"{source.stem[:48]}-{uuid4().hex[:8]}"
+        return await self.open_profile(name, source)
+
+    async def copy_quick(self):
+        source = self.quick_source()
+        describe_session(source)
+        selected = filedialog.askdirectory(parent=self.root, initialdir=self.directory)
+        if not selected:
+            return None
+        destination = Path(selected) / source.name
+        with self.workdir() as work:
+            staged = source
+            if source.suffix.lower() == ".session":
+                staged = Path(work) / "copy.session"
+                copy_database(source, staged)
+            try:
+                output = destination.open("xb")
+            except FileExistsError:
+                raise SessionError("Файл с таким именем уже есть в выбранной папке.")
+            try:
+                with output, staged.open("rb") as file:
+                    shutil.copyfileobj(file, output)
+            except OSError:
+                destination.unlink(missing_ok=True)
+                raise
+        return "Сессия сохранена: " + str(destination)
+
+    async def enable_explorer(self):
+        set_explorer_actions(self.directory, self.executable, True)
+        return "Быстрые действия добавлены в меню Проводника."
+
+    async def disable_explorer(self):
+        set_explorer_actions(self.directory, self.executable, False)
+        return "Быстрые действия убраны из Проводника."
+
     async def create(self):
         api = self.ask_api()
         if api is None:
@@ -359,8 +500,22 @@ class SessionTools:
 
 def main():
     directory = Path(sys.argv[1]).resolve()
+    executable = sys.argv[2] if len(sys.argv) > 2 else None
+    mode = sys.argv[3] if len(sys.argv) > 3 else ""
+    source = Path(sys.argv[4]).resolve() if mode == "quick" and len(sys.argv) > 4 else None
     root = tk.Tk()
     root.withdraw()
+    try:
+        if source is not None:
+            describe_session(source)
+    except (SessionError, OSError, sqlite3.Error, zipfile.BadZipFile) as error:
+        messagebox.showerror(
+            "Инструменты сессий",
+            str(error) if isinstance(error, SessionError) else "Не удалось прочитать файл сессии.",
+            parent=root,
+        )
+        root.destroy()
+        return
     try:
         from opentele.api import APIData, UseCurrentSession
         from opentele.exception import OpenTeleException
@@ -370,18 +525,18 @@ def main():
     except ImportError:
         messagebox.showerror(
             "Инструменты сессий",
+            "Проверьте папку session-tools рядом с FreezGram.exe."
+            if sys.platform == "win32" else
             "Для этого Python установите opentele==1.15.1 и Telethon==1.36.0.",
             parent=root,
         )
         root.destroy()
         return
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    executable = sys.argv[2] if len(sys.argv) > 2 else None
-    saved_accounts = len(sys.argv) > 3 and sys.argv[3] == "accounts"
     SessionTools(root, directory, (
         APIData, UseCurrentSession, TDesktop, TelegramClient,
         SessionPasswordNeededError, OpenTeleException,
-    ), executable, saved_accounts)
+    ), executable, mode, source)
     root.deiconify()
     root.mainloop()
 
