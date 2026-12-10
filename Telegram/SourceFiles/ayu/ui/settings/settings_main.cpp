@@ -55,6 +55,8 @@ using namespace Builder;
 
 namespace {
 
+constexpr auto kMiniAppInspectorPref = "freezgram.miniAppInspector";
+
 void BuildLogo(SectionBuilder &builder) {
 	builder.add([](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
 		auto logo = object_ptr<Ui::RpWidget>(ctx.container);
@@ -303,7 +305,7 @@ const auto kToolsMeta = BuildHelper({
 			u"Инспектор мини-приложений (F12)"_q,
 			u"Mini App inspector (F12)"_q)),
 		.getter = [] {
-			return Core::App().settings().readPref<bool>(kMiniAppInspectorPref, true);
+			return MiniAppInspectorEnabled();
 		},
 		.setter = [](bool enabled) {
 			Core::App().settings().writePref<bool>(kMiniAppInspectorPref, enabled);
@@ -482,6 +484,10 @@ rpl::producer<QString> FreezGramSessions::title() {
 
 Type AyuMainId() {
 	return AyuMain::Id();
+}
+
+bool MiniAppInspectorEnabled() {
+	return Core::App().settings().readPref<bool>(kMiniAppInspectorPref, true);
 }
 
 } // namespace Settings

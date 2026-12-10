@@ -26,7 +26,7 @@ private:
 	void setupContent();
 };
 
-inline constexpr auto kMiniAppInspectorPref = "freezgram.miniAppInspector";
+[[nodiscard]] bool MiniAppInspectorEnabled();
 
 class FreezGramTools final : public Section<FreezGramTools> {
 public:

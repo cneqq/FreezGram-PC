@@ -12,9 +12,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
-#include "ayu/ui/settings/settings_main.h"
-#include "core/application.h"
-#include "core/core_settings.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
 #include "lang/lang_keys.h"
@@ -71,18 +68,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ui/settings/settings_main.h"
 #include "styles/style_ayu_styles.h"
 
 
 namespace Ui::BotWebView {
 
 namespace {
-
-[[nodiscard]] bool MiniAppInspectorEnabled() {
-	return Core::App().settings().readPref<bool>(
-		Settings::kMiniAppInspectorPref,
-		true);
-}
 
 bool WriteResourceZip(const QString &path, Webview::PageResources resources) {
 	auto temporary = QTemporaryDir();
@@ -1948,7 +1940,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 				&& !_savingPageArchive
 				&& _webview
 				&& _webview->window.canCapturePageArchive(),
-			.canUsePageTools = pageTools && MiniAppInspectorEnabled(),
+			.canUsePageTools = pageTools && Settings::MiniAppInspectorEnabled(),
 			.canSaveResources = pageTools && _pageArchiveReady
 				&& !recording && !_savingResources,
 			.canToggleResourceRecording = pageTools && !_savingResources,
@@ -4048,7 +4040,9 @@ void Panel::savePageArchive() {
 }
 
 void Panel::openDeveloperTools() {
-	if (MiniAppInspectorEnabled() && _webview && _webview->window.canUsePageTools()
+	if (Settings::MiniAppInspectorEnabled()
+		&& _webview
+		&& _webview->window.canUsePageTools()
 		&& !_webview->window.openDeveloperTools()) {
 		showToast({ tr::lng_bot_developer_tools_failed(tr::now) });
 	}
