@@ -16,7 +16,12 @@
 #include "ayu/ui/settings/settings_filters.h"
 #include "ayu/ui/settings/settings_general.h"
 #include "ayu/ui/settings/settings_other.h"
+#include "ayu/ui/settings/ayu_builder.h"
 #include "core/application.h"
+#include "core/core_settings.h"
+#include "data/data_user.h"
+#include "main/main_account.h"
+#include "main/main_session.h"
 #include "core/file_utilities.h"
 #include "core/version.h"
 #include "lang/lang_keys.h"
@@ -35,6 +40,7 @@
 #include "window/window_session_controller.h"
 #include "window/window_session_controller_link_info.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -242,7 +248,9 @@ void ChooseSessionFile(not_null<Window::SessionController*> controller) {
 		}));
 }
 
-void OpenSessionConverter(not_null<Window::SessionController*> controller) {
+void OpenSessionConverter(
+		not_null<Window::SessionController*> controller,
+		bool savedAccounts = false) {
 	auto script = QFile(u":/gui/ayu/session_tools.py"_q);
 	if (!script.open(QIODevice::ReadOnly)) {
 		controller->showToast(SessionsText(
@@ -256,6 +264,8 @@ void OpenSessionConverter(not_null<Window::SessionController*> controller) {
 		u"-c"_q,
 		QString::fromUtf8(script.readAll()),
 		SessionsDirectory(),
+		QCoreApplication::applicationFilePath(),
+		savedAccounts ? u"accounts"_q : QString(),
 	};
 #ifdef Q_OS_WIN
 	const auto programs = { u"pyw"_q, u"pythonw"_q, u"python"_q };
@@ -274,14 +284,80 @@ void OpenSessionConverter(not_null<Window::SessionController*> controller) {
 		u"Install Python 3.11+ with Tkinter to use the session tools"_q));
 }
 
+const auto kToolsMeta = BuildHelper({
+	.id = FreezGramTools::Id(),
+	.parentId = AyuMain::Id(),
+	.title = u"FreezGram tools"_q,
+	.icon = &st::menuIconDevices,
+}, [](SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSectionButton({
+		.title = FreezGramSessionsTitle(),
+		.targetSection = FreezGramSessions::Id(),
+		.icon = { &st::menuIconDevices },
+	});
+	auto ayu = AyuBuilder::AyuSectionBuilder(builder);
+	ayu.addToggle({
+		.id = u"freezgram/tools/miniAppInspector"_q,
+		.title = rpl::single(SessionsText(
+			u"Инспектор мини-приложений (F12)"_q,
+			u"Mini App inspector (F12)"_q)),
+		.getter = [] {
+			return Core::App().settings().readPref<bool>(kMiniAppInspectorPref, true);
+		},
+		.setter = [](bool enabled) {
+			Core::App().settings().writePref<bool>(kMiniAppInspectorPref, enabled);
+		},
+	});
+	builder.addSkip();
+});
+
 const auto kSessionsMeta = BuildHelper({
 	.id = FreezGramSessions::Id(),
-	.parentId = AyuMain::Id(),
+	.parentId = FreezGramTools::Id(),
 	.title = u"Session tools"_q,
 	.icon = &st::menuIconDevices,
 }, [](SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(SessionsText(
+		u"Аккаунты FreezGram"_q,
+		u"FreezGram accounts"_q)));
+	for (const auto account : Core::App().domain().orderedAccounts()) {
+		const auto session = account->maybeSession();
+		if (!session) {
+			continue;
+		}
+		const auto user = session->user();
+		const auto sessionId = session->uniqueId();
+		const auto current = session == &controller->session();
+		builder.addButton({
+			.title = rpl::single(user->name()),
+			.icon = { &st::menuIconAddAccount },
+			.label = current
+				? rpl::single(SessionsText(u"Текущий"_q, u"Current"_q))
+				: rpl::single(QString()),
+			.onClick = [=] {
+				auto &domain = Core::App().domain();
+				for (const auto candidate : domain.orderedAccounts()) {
+					const auto candidateSession = candidate->maybeSession();
+					if (candidateSession && candidateSession->uniqueId() == sessionId) {
+						domain.activate(candidate);
+						break;
+					}
+				}
+			},
+		});
+	}
+	builder.addSkip();
+	builder.addButton({
+		.id = u"freezgram/sessions/savedAccounts"_q,
+		.title = rpl::single(SessionsText(
+			u"Открыть сохранённый аккаунт"_q,
+			u"Open a saved account"_q)),
+		.icon = { &st::menuIconDevices },
+		.onClick = [=] { OpenSessionConverter(controller, true); },
+	});
 	builder.addButton({
 		.id = u"freezgram/sessions/conversion"_q,
 		.title = rpl::single(SessionsText(
@@ -368,6 +444,23 @@ void AyuMain::setupContent() {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 	build(content, kMeta.build);
 	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> FreezGramToolsTitle() {
+	return rpl::single(SessionsText(u"Инструменты FreezGram"_q, u"FreezGram tools"_q));
+}
+
+FreezGramTools::FreezGramTools(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kToolsMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> FreezGramTools::title() {
+	return FreezGramToolsTitle();
 }
 
 rpl::producer<QString> FreezGramSessionsTitle() {

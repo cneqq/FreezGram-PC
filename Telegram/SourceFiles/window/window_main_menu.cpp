@@ -899,10 +899,10 @@ void MainMenu::setupMenu() {
 	});
 
 	addAction(
-		Settings::FreezGramSessionsTitle(),
+		Settings::FreezGramToolsTitle(),
 		{ &st::menuIconDevices }
 	)->setClickedCallback([=] {
-		controller->showSettings(Settings::FreezGramSessions::Id());
+		controller->showSettings(Settings::FreezGramTools::Id());
 	});
 
 	if (settings.showNightModeToggleInDrawer()) {

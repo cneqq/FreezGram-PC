@@ -26,6 +26,19 @@ private:
 	void setupContent();
 };
 
+inline constexpr auto kMiniAppInspectorPref = "freezgram.miniAppInspector";
+
+class FreezGramTools final : public Section<FreezGramTools> {
+public:
+	FreezGramTools(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+};
+
+[[nodiscard]] rpl::producer<QString> FreezGramToolsTitle();
+
 class FreezGramSessions final : public Section<FreezGramSessions> {
 public:
 	FreezGramSessions(

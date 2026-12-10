@@ -2,6 +2,7 @@ import asyncio
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import tkinter as tk
@@ -64,9 +65,10 @@ async def request(awaitable):
 
 
 class SessionTools:
-    def __init__(self, root, directory, dependencies):
+    def __init__(self, root, directory, dependencies, executable, saved_accounts=False):
         self.root = root
         self.directory = directory
+        self.executable = executable
         self.api, self.current_session, self.desktop, self.client, self.password_required, self.conversion_error = dependencies
         self.loop = asyncio.new_event_loop()
         self.task = None
@@ -76,7 +78,12 @@ class SessionTools:
         frame = ttk.Frame(root, padding=16)
         frame.grid(sticky="nsew")
         frame.columnconfigure(0, weight=1)
+        ttk.Label(frame, text="Сохранённые аккаунты").grid(sticky="w")
+        self.saved = ttk.Combobox(frame, state="readonly", width=52)
+        self.saved.grid(sticky="ew", pady=(4, 2))
+        self.refresh_accounts()
         for label, action in (
+            ("Открыть аккаунт в FreezGram", self.open_saved),
             ("Проверить сессию", self.check),
             ("Telethon .session → tdata.zip", self.convert_to_tdata),
             ("tdata.zip → Telethon .session", self.convert_to_session),
@@ -85,6 +92,8 @@ class SessionTools:
             button = ttk.Button(frame, text=label, command=lambda action=action: self.start(action))
             button.grid(sticky="ew", pady=3)
             self.buttons.append(button)
+            if saved_accounts and action == self.open_saved:
+                button.focus_set()
         ttk.Label(frame, textvariable=self.status, wraplength=480).grid(sticky="w", pady=(12, 0))
 
         root.title("Инструменты сессий — FreezGram")
@@ -115,6 +124,7 @@ class SessionTools:
         except (Exception, self.conversion_error) as error:
             self.status.set(f"Операция завершилась ошибкой ({type(error).__name__}).")
         self.task = None
+        self.refresh_accounts()
         for button in self.buttons:
             button.configure(state="normal")
 
@@ -224,30 +234,95 @@ class SessionTools:
                 return None
             return "Сохранено в sessions: " + save_result(output, self.directory, ".session")
 
+    def refresh_accounts(self):
+        selected = self.saved.get()
+        names = {
+            path.name for path in self.directory.iterdir()
+            if path.is_file() and path.suffix.lower() in {".session", ".zip"}
+        }
+        profiles = self.directory / ".profiles"
+        if profiles.is_dir():
+            names.update(
+                path.name for path in profiles.iterdir()
+                if path.is_dir() and (path / "tdata").is_dir()
+            )
+        choices = sorted(names, key=str.casefold)
+        self.saved["values"] = choices
+        self.saved.set(selected if selected in names else next(iter(choices), ""))
+
+    async def export_desktop(self, source, temporary):
+        api = self.ask_api()
+        if api is None:
+            return False
+        database = temporary / "input.session"
+        copy_database(source, database)
+        client = self.open_client(database, api)
+        try:
+            await request(client.connect())
+            if await request(client.get_me()) is None:
+                raise SessionError("Telegram не подтвердил авторизацию.")
+            desktop = await request(client.ToTDesktop(flag=self.current_session, api=api))
+            if not desktop.SaveTData(str(temporary / "tdata")):
+                raise SessionError("Не удалось создать tdata.")
+        finally:
+            await self.close_client(client)
+        return True
+
     async def convert_to_tdata(self):
         source = self.choose(".session")
         if source is None:
             return None
-        api = self.ask_api()
-        if api is None:
-            return None
         with self.workdir() as work:
             temporary = Path(work)
-            database = temporary / "input.session"
-            copy_database(source, database)
-            client = self.open_client(database, api)
-            try:
-                await request(client.connect())
-                if await request(client.get_me()) is None:
-                    raise SessionError("Telegram не подтвердил авторизацию.")
-                desktop = await request(client.ToTDesktop(flag=self.current_session, api=api))
-                folder = temporary / "tdata"
-                if not desktop.SaveTData(str(folder)):
-                    raise SessionError("Не удалось создать tdata.")
-            finally:
-                await self.close_client(client)
+            if not await self.export_desktop(source, temporary):
+                return None
             output = Path(shutil.make_archive(str(temporary / "converted"), "zip", temporary, "tdata"))
             return "Сохранено в sessions: " + save_result(output, self.directory, ".zip")
+
+    async def open_saved(self):
+        name = self.saved.get()
+        if not name or Path(name).name != name or name in {".", ".."}:
+            raise SessionError("Выберите сохранённый аккаунт.")
+        if not self.executable:
+            raise SessionError("Откройте помощник из FreezGram.")
+        profile = self.directory / ".profiles" / name
+        if not (profile / "tdata").is_dir():
+            source = self.directory / name
+            with self.workdir() as work:
+                temporary = Path(work)
+                if source.suffix.lower() == ".zip":
+                    extracted = unpack_tdata(source, temporary / "unpacked")
+                    passcode = self.ask(
+                        "Пароль tdata",
+                        "Введите локальный пароль tdata или оставьте поле пустым.",
+                        secret=True,
+                    )
+                    if passcode is None:
+                        return None
+                    desktop = self.desktop(str(extracted), passcode=passcode)
+                    if not desktop.isLoaded() or not desktop.accountsCount:
+                        raise SessionError("Не удалось прочитать tdata. Проверьте пароль и архив.")
+                    if not desktop.SaveTData(str(temporary / "tdata")):
+                        raise SessionError("Не удалось создать профиль FreezGram.")
+                elif not await self.export_desktop(source, temporary):
+                    return None
+                staged_profile = temporary / "profile"
+                staged_profile.mkdir()
+                (temporary / "tdata").rename(staged_profile / "tdata")
+                profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                try:
+                    staged_profile.rename(profile)
+                except OSError:
+                    if not (profile / "tdata").is_dir():
+                        raise
+        subprocess.Popen(
+            [self.executable, "-workdir", str(profile), "-noupdate"],
+            cwd=profile,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return f"Открыт профиль FreezGram: {name}"
 
     async def create(self):
         api = self.ask_api()
@@ -301,10 +376,12 @@ def main():
         root.destroy()
         return
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    executable = sys.argv[2] if len(sys.argv) > 2 else None
+    saved_accounts = len(sys.argv) > 3 and sys.argv[3] == "accounts"
     SessionTools(root, directory, (
         APIData, UseCurrentSession, TDesktop, TelegramClient,
         SessionPasswordNeededError, OpenTeleException,
-    ))
+    ), executable, saved_accounts)
     root.deiconify()
     root.mainloop()
 
