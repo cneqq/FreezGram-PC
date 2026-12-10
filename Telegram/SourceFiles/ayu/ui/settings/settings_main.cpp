@@ -38,6 +38,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QUrl>
 
 namespace Settings {
@@ -239,6 +241,38 @@ void ChooseSessionFile(not_null<Window::SessionController*> controller) {
 		}));
 }
 
+void OpenSessionConverter(not_null<Window::SessionController*> controller) {
+	auto script = QFile(u":/gui/ayu/session_tools.py"_q);
+	if (!script.open(QIODevice::ReadOnly)) {
+		controller->showToast(SessionsText(
+			u"Не удалось открыть помощник сессий"_q,
+			u"Could not open the session helper"_q));
+		return;
+	}
+	const auto arguments = QStringList{
+		u"-E"_q,
+		u"-P"_q,
+		u"-c"_q,
+		QString::fromUtf8(script.readAll()),
+		SessionsDirectory(),
+	};
+#ifdef Q_OS_WIN
+	const auto programs = { u"pyw"_q, u"pythonw"_q, u"python"_q };
+#else
+	const auto programs = { u"python3"_q };
+#endif
+	for (const auto &program : programs) {
+		const auto executable = QStandardPaths::findExecutable(program);
+		if (!executable.isEmpty()
+			&& QProcess::startDetached(executable, arguments)) {
+			return;
+		}
+	}
+	controller->showToast(SessionsText(
+		u"Установите Python 3.11+ с Tkinter для инструментов сессий"_q,
+		u"Install Python 3.11+ with Tkinter to use the session tools"_q));
+}
+
 const auto kSessionsMeta = BuildHelper({
 	.id = FreezGramSessions::Id(),
 	.parentId = AyuMain::Id(),
@@ -247,6 +281,14 @@ const auto kSessionsMeta = BuildHelper({
 }, [](SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	builder.addSkip();
+	builder.addButton({
+		.id = u"freezgram/sessions/conversion"_q,
+		.title = rpl::single(SessionsText(
+			u"Конвертация, проверка и создание сессий"_q,
+			u"Convert, check and create sessions"_q)),
+		.icon = { &st::menuIconDevices },
+		.onClick = [=] { OpenSessionConverter(controller); },
+	});
 	builder.addButton({
 		.id = u"freezgram/sessions/copy"_q,
 		.title = rpl::single(SessionsText(

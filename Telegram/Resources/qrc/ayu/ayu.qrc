@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/gui">
+        <file alias="ayu/session_tools.py">../../ayu/session_tools.py</file>
         <file alias="art/ayu/alt/app.png">../../art/ayu/alt/app.png</file>
         <file alias="art/ayu/alt/app_icon.ico">../../art/ayu/alt/app_icon.ico</file>
         <file alias="art/ayu/bard/app.png">../../art/ayu/bard/app.png</file>
