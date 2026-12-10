@@ -20,6 +20,7 @@
 #include "core/file_utilities.h"
 #include "core/version.h"
 #include "lang/lang_keys.h"
+#include "main/main_domain.h"
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
