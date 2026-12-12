@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
+#include "ayu/ui/freezgram_ai.h"
+#include <QPointer>
 
 #include "ayu/ui/chat_panel_style.h"
 
@@ -6226,6 +6228,26 @@ void HistoryWidget::send(Api::SendOptions options) {
 	} else if (const auto page = shownRichMessage()) {
 		sendRichDraft(page, options);
 		return;
+	}
+	const auto input = _field->getTextWithTags().text;
+	if (input.trimmed().startsWith('/')) {
+		auto action = Api::SendAction(_history, options);
+		action.replyTo = replyTo();
+		const auto history = _history;
+		const auto weak = QPointer<HistoryWidget>(this);
+		if (FreezGramAI::HandleCommand(
+				std::move(action),
+				input,
+				[=] { setFieldText({}); },
+				[=](const TextWithTags &result) {
+					if (!weak || _history != history || !_field->getTextWithTags().text.isEmpty()) {
+						return false;
+					}
+					setFieldText(result);
+					return true;
+				})) {
+			return;
+		}
 	}
 	if (!options.scheduled) {
 		auto action = Api::SendAction(_history, options);

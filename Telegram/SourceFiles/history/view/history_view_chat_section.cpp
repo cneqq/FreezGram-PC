@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_chat_section.h"
+#include "ayu/ui/freezgram_ai.h"
+#include <QPointer>
 
 #include "api/api_bot.h"
 #include "api/api_chat_participants.h"
@@ -2520,6 +2522,26 @@ void ChatWidget::send(Api::SendOptions options) {
 	} else if (const auto page = _composeControls->shownRichMessage()) {
 		sendRichDraft(page, options);
 		return;
+	}
+	const auto input = _composeControls->getTextWithAppliedMarkdown().text;
+	if (input.trimmed().startsWith('/')) {
+		auto action = Api::SendAction(_history, options);
+		action.replyTo = replyTo();
+		const auto history = _history;
+		const auto weak = QPointer<ChatWidget>(this);
+		if (FreezGramAI::HandleCommand(
+				std::move(action),
+				input,
+				[=] { _composeControls->setText({}); },
+				[=](const TextWithTags &result) {
+					if (!weak || _history != history || !_composeControls->getTextWithAppliedMarkdown().text.isEmpty()) {
+						return false;
+					}
+					_composeControls->setText(result);
+					return true;
+				})) {
+			return;
+		}
 	}
 	if (!options.scheduled) {
 		auto message = Api::MessageToSend(prepareSendAction(options));

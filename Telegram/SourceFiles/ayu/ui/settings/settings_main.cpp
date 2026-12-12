@@ -5,6 +5,7 @@
 //
 // Copyright @Radolyn, 2026
 #include "ayu/ui/settings/settings_main.h"
+#include "ayu/ui/freezgram_ai.h"
 
 #include "settings/sections/settings_main.h"
 #include "lang_auto.h"
@@ -304,6 +305,12 @@ const auto kToolsMeta = BuildHelper({
 	.icon = &st::menuIconDevices,
 }, [](SectionBuilder &builder) {
 	builder.addSkip();
+	builder.addButton({
+		.id = u"freezgram/tools/ai"_q,
+		.title = rpl::single(u"FreezGram AI"_q),
+		.icon = { &st::menuIconChatBubble },
+		.onClick = [] { FreezGramAI::ShowSettings(); },
+	});
 	builder.addSectionButton({
 		.title = FreezGramSessionsTitle(),
 		.targetSection = FreezGramSessions::Id(),
