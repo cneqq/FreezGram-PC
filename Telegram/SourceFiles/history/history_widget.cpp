@@ -6245,7 +6245,7 @@ void HistoryWidget::send(Api::SendOptions options) {
 					}
 					setFieldText(result);
 					return true;
-				})) {
+				}, _field.get())) {
 			return;
 		}
 	}

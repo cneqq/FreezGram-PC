@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_inner_widget.h"
+#include "ayu/ui/freezgram_ai.h"
+#include "data/data_peer.h"
 
 #include "api/api_attached_stickers.h"
 #include "api/api_polls.h"
@@ -3577,6 +3579,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					},
 					&st::menuIconCopy);
 			}
+			if (item && !hasCopyRestrictionForSelected() && FreezGramAI::Enabled()
+				&& !item->history()->peer->asSecretChat() && !selectedText.rich.text.isEmpty()) {
+				_menu->addAction(u"FreezGram AI…"_q, [history = item->history(), text = selectedText.rich.text] {
+					FreezGramAI::AskSelection(history, text);
+				}, &st::menuIconTranslate);
+			}
 			if (item && !Ui::SkipTranslate(selectedText.rich)) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
@@ -3745,6 +3753,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					},
 					&st::menuIconCopy);
+			}
+			if (item && !hasCopyRestrictionForSelected() && FreezGramAI::Enabled()
+				&& !item->history()->peer->asSecretChat() && !selectedText.rich.text.isEmpty()) {
+				_menu->addAction(u"FreezGram AI…"_q, [history = item->history(), text = selectedText.rich.text] {
+					FreezGramAI::AskSelection(history, text);
+				}, &st::menuIconTranslate);
 			}
 			if (item && !Ui::SkipTranslate(selectedText.rich)) {
 				const auto peer = item->history()->peer;

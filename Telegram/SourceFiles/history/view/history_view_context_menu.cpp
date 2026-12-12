@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_context_menu.h"
+#include "ayu/ui/freezgram_ai.h"
+#include "data/data_peer.h"
 
 #include "api/api_attached_stickers.h"
 #include "api/api_editing.h"
@@ -1845,6 +1847,11 @@ void FillContextMenuItems(
 			list->copySelectedText();
 			list->clearSelected();
 		}, &st::menuIconCopy);
+		if (item && FreezGramAI::Enabled() && !item->history()->peer->asSecretChat()) {
+			result->addAction(u"FreezGram AI…"_q, [history = item->history(), text = list->getSelectedText().rich.text] {
+				FreezGramAI::AskSelection(history, text);
+			}, &st::menuIconTranslate);
+		}
 	}
 	if (request.overSelection
 		&& view

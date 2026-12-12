@@ -2539,7 +2539,7 @@ void ChatWidget::send(Api::SendOptions options) {
 					}
 					_composeControls->setText(result);
 					return true;
-				})) {
+				}, _composeControls->fieldForMention())) {
 			return;
 		}
 	}
