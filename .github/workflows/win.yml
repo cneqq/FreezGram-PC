@@ -31,7 +31,7 @@ jobs:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: ${{ inputs.only_libs && 'true' || 'false' }}
       BUILD_CONFIG: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'Debug' || 'Release' }}
-      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '-debug' || '' }}
+      LIBRARY_CACHE_SUFFIX: '-debug'
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -190,8 +190,7 @@ jobs:
           rem Older caches lost these Rust sources to the prune; rebuild their stages.
           for %%s in (tinyasr tinylid) do if not exist "%LibrariesPath%\%%s\Cargo.toml" del /q "%LibrariesPath%\cache_keys\%%s" 2>nul
           cd %TBUILD%
-          if "%BUILD_CONFIG%"=="Release" set "SKIP_DEBUG=skip-debug"
-          call %REPO_NAME%\Telegram\build\prepare\win.bat silent %SKIP_DEBUG%
+          call %REPO_NAME%\Telegram\build\prepare\win.bat silent
 
       - name: Read configuration matrix.
         shell: bash
