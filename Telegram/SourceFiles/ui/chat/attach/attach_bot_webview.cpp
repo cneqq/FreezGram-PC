@@ -109,7 +109,10 @@ bool WriteResourceZip(const QString &path, Webview::PageResources resources) {
 				safeName[i] = QLatin1Char('_');
 			}
 		}
-		const auto name = u"resources/"_q
+		const auto folder = (resource.name == u"xhr.json"_q)
+			? u"network/"_q
+			: u"resources/"_q;
+		const auto name = folder
 			+ QString::number(int(entries.list.size()) + 1)
 			+ u"-"_q + safeName;
 		if (!addEntry(name, resource.content)) {

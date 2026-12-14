@@ -1735,14 +1735,17 @@ void AddStarGiftTable(
 			AddTableRow(
 				table,
 				rpl::single(russian
-					? u"Минимум на рынке"_q
+					? u"Цена от"_q
 					: tr::lng_freezgram_gift_floor(tr::now)),
 				rpl::combine(
 					GiftMarketFloor(session, giftId, false),
 					GiftMarketFloor(session, giftId, true),
 					[](QString stars, QString gram) {
-						return tr::marked(
-							u"⭐ %1   ·   GRAM %2"_q.arg(stars, gram));
+						auto result = Ui::Text::IconEmoji(&st::starIconEmojiColored);
+						result.append(u" "_q).append(stars).append(u"\n"_q);
+						result.append(Ui::Text::IconEmoji(&st::tonIconEmoji));
+						result.append(u" "_q).append(gram);
+						return result;
 					}));
 		}
 	} else {

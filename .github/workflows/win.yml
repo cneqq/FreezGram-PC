@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - 'codex/windows-release-*'
   workflow_dispatch:
     inputs:
       only_libs:
@@ -29,8 +30,8 @@ jobs:
     env:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: ${{ inputs.only_libs && 'true' || 'false' }}
-      BUILD_CONFIG: ${{ github.event_name == 'push' && 'Debug' || 'Release' }}
-      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && '-debug' || '' }}
+      BUILD_CONFIG: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'Debug' || 'Release' }}
+      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '-debug' || '' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -322,13 +323,15 @@ jobs:
           -D TDESKTOP_API_ID=2040 ^
           -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+          -D DESKTOP_APP_ENABLE_LTO:BOOL=OFF ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
           -D CMAKE_POLICY_DEFAULT_CMP0218=OLD ^
           -D "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=" ^
           -D DESKTOP_APP_NO_PDB=ON
           if errorlevel 1 exit /b 1
 
-          if "%BUILD_CONFIG%"=="Debug" set "APP_TARGET=--target Telegram"
+          findstr /x /c:"DESKTOP_APP_ENABLE_LTO:BOOL=OFF" ..\out\CMakeCache.txt >nul || exit /b 1
+          set "APP_TARGET=--target Telegram"
           cmake --build ..\out --config %BUILD_CONFIG% %APP_TARGET% --parallel
 
       - name: Debug compiler cache statistics.
