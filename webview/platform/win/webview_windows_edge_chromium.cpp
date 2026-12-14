@@ -29,6 +29,10 @@
 
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QJsonArray>
+#include <QtCore/QMap>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QUrlQuery>
 #include <QtCore/QJsonObject>
 #include <QtCore/QUrl>
 #include <QtCore/QSet>
@@ -1197,6 +1201,7 @@ struct ResourceRecording {
 	int pendingNetwork = 0;
 	qsizetype bytes = 0;
 	bool acceptingScripts = true;
+	QMap<QString, QJsonObject> requests;
 
 	void addResource(QString name, QString url, QByteArray content) {
 		if (content.size() > kResourceSizeLimit
@@ -1245,6 +1250,153 @@ bool CallRecordingDevTools(
 		});
 	return handler && SUCCEEDED(webview->CallDevToolsProtocolMethod(
 		method, params, handler.Get()));
+}
+
+bool PrivateField(const QString &key) {
+	static const auto pattern = QRegularExpression(
+		u"auth|cookie|token|password|passcode|secret|session|api[-_]?key|init[-_]?data|tgwebapp|signature|csrf|^hash$|^code$"_q,
+		QRegularExpression::CaseInsensitiveOption);
+	return pattern.match(key).hasMatch();
+}
+
+QJsonValue CleanNetworkValue(QJsonValue value) {
+	if (value.isObject()) {
+		auto object = value.toObject();
+		for (auto i = object.begin(); i != object.end(); ++i) {
+			i.value() = PrivateField(i.key())
+				? QJsonValue(u"[hidden]"_q)
+				: CleanNetworkValue(i.value());
+		}
+		return object;
+	} else if (value.isArray()) {
+		auto result = QJsonArray();
+		for (const auto item : value.toArray()) {
+			result.append(CleanNetworkValue(item));
+		}
+		return result;
+	}
+	return value;
+}
+
+QString CleanUrl(QString address) {
+	auto url = QUrl(address);
+	url.setUserInfo(QString());
+	url.setFragment(QString());
+	auto query = QUrlQuery();
+	for (const auto &item : QUrlQuery(url).queryItems()) {
+		query.addQueryItem(item.first,
+			PrivateField(item.first) ? u"[hidden]"_q : item.second);
+	}
+	url.setQuery(query);
+	return url.toString(QUrl::FullyEncoded);
+}
+
+QJsonValue NetworkBody(const QString &body, const QString &mime) {
+	const auto json = QJsonDocument::fromJson(body.toUtf8());
+	if (!json.isNull()) {
+		return CleanNetworkValue(json.isArray()
+			? QJsonValue(json.array())
+			: QJsonValue(json.object()));
+	} else if (mime.startsWith(u"application/x-www-form-urlencoded"_q)) {
+		return QUrl(CleanUrl(u"https://local.invalid/?"_q + body)).query();
+	}
+	if (body.isEmpty()) {
+		return QString();
+	}
+	if (mime.startsWith(u"text/"_q) && !PrivateField(body)) {
+		return body;
+	}
+	return u"[unsupported or sensitive body omitted]"_q;
+}
+
+void SaveRequest(
+		const std::shared_ptr<ResourceRecording> &recording,
+		const QJsonObject &entry) {
+	recording->addResource(
+		u"xhr.json"_q,
+		entry.value(u"url"_q).toString(),
+		QJsonDocument(entry).toJson());
+}
+
+void NetworkEvent(
+		ICoreWebView2 *webview,
+		const std::shared_ptr<ResourceRecording> &recording,
+		const QString &event,
+		const QJsonObject &data) {
+	const auto id = data.value(u"requestId"_q).toString();
+	auto &requests = recording->requests;
+	if (event == u"Network.requestWillBeSent"_q) {
+		const auto type = data.value(u"type"_q).toString();
+		if (type != u"XHR"_q && type != u"Fetch"_q) {
+			return;
+		}
+		if (requests.size() >= 512) {
+			++recording->resources.skipped;
+			return;
+		}
+		const auto request = data.value(u"request"_q).toObject();
+		const auto headers = request.value(u"headers"_q).toObject();
+		auto mime = QString();
+		for (auto i = headers.begin(); i != headers.end(); ++i) {
+			if (i.key().toLower() == u"content-type"_q) {
+				mime = i.value().toString();
+			}
+		}
+		requests.insert(id, QJsonObject{
+			{ u"type"_q, type },
+			{ u"requestId"_q, id },
+			{ u"timestamp"_q, data.value(u"wallTime"_q) },
+			{ u"url"_q, CleanUrl(request.value(u"url"_q).toString()) },
+			{ u"method"_q, request.value(u"method"_q) },
+			{ u"headers"_q, CleanNetworkValue(headers) },
+			{ u"payload"_q, NetworkBody(request.value(u"postData"_q).toString(), mime) },
+		});
+		return;
+	}
+	if (!requests.contains(id)) {
+		return;
+	}
+	if (event == u"Network.responseReceived"_q) {
+		const auto response = data.value(u"response"_q).toObject();
+		auto &entry = requests[id];
+		entry.insert(u"status"_q, response.value(u"status"_q));
+		entry.insert(u"mimeType"_q, response.value(u"mimeType"_q));
+		entry.insert(u"responseHeaders"_q, CleanNetworkValue(response.value(u"headers"_q)));
+		entry.insert(u"timing"_q, response.value(u"timing"_q));
+		return;
+	}
+	auto entry = requests.take(id);
+	if (event == u"Network.loadingFailed"_q) {
+		entry.insert(u"error"_q, data.value(u"errorText"_q));
+		SaveRequest(recording, entry);
+		return;
+	}
+	const auto params = QJsonDocument(QJsonObject{
+		{ u"requestId"_q, id },
+	}).toJson(QJsonDocument::Compact);
+	const auto wide = ToWide(params.toStdString());
+	++recording->pending;
+	const auto finish = [recording, entry](bool success, PCWSTR result) {
+		auto row = entry;
+		const auto response = (success && result)
+			? QJsonDocument::fromJson(QString::fromWCharArray(result).toUtf8()).object()
+			: QJsonObject();
+		if (response.contains(u"body"_q)) {
+			auto body = response.value(u"body"_q).toString();
+			if (response.value(u"base64Encoded"_q).toBool()) {
+				body = QString::fromUtf8(QByteArray::fromBase64(body.toLatin1()));
+			}
+			row.insert(u"response"_q, NetworkBody(body, row.value(u"mimeType"_q).toString()));
+		} else {
+			row.insert(u"error"_q, u"Response body unavailable"_q);
+		}
+		SaveRequest(recording, row);
+		--recording->pending;
+		recording->finishIfReady();
+	};
+	if (!CallRecordingDevTools(webview, L"Network.getResponseBody", wide.c_str(), finish)) {
+		finish(false, nullptr);
+	}
 }
 
 void RecordPageScript(
@@ -1516,6 +1668,11 @@ private:
 	EventRegistrationToken _resourceResponseToken = {};
 	winrt::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver> _scriptParsed;
 	EventRegistrationToken _scriptParsedToken = {};
+	struct NetworkSubscription {
+		winrt::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver> receiver;
+		EventRegistrationToken token = {};
+	};
+	std::vector<NetworkSubscription> _networkSubscriptions;
 	Fn<void()> _interactionHandler;
 	WNDPROC _originalWndProc = nullptr;
 
@@ -1882,6 +2039,44 @@ bool Instance::startResourceRecording() {
 		return false;
 	}
 	_resourceRecording = recording;
+	for (const auto event : {
+			L"Network.requestWillBeSent",
+			L"Network.responseReceived",
+			L"Network.loadingFinished",
+			L"Network.loadingFailed" }) {
+		using Listener = ICoreWebView2DevToolsProtocolEventReceivedEventHandler;
+		const auto listener = Microsoft::WRL::Callback<Listener>(
+			[session = std::weak_ptr<ResourceRecording>(recording),
+				name = QString::fromWCharArray(event)](
+					ICoreWebView2 *sender,
+					ICoreWebView2DevToolsProtocolEventReceivedEventArgs *args) {
+				const auto current = session.lock();
+				auto json = base::CoTaskMemString();
+				if (current && current->acceptingScripts
+					&& SUCCEEDED(args->get_ParameterObjectAsJson(json.put())) && json) {
+					NetworkEvent(sender, current, name, QJsonDocument::fromJson(
+						QByteArray::fromStdString(FromWide(json))).object());
+				}
+				return S_OK;
+			});
+		auto subscription = NetworkSubscription();
+		if (!listener || FAILED(webview->GetDevToolsProtocolEventReceiver(
+				event, subscription.receiver.put())) || !subscription.receiver
+			|| FAILED(subscription.receiver->add_DevToolsProtocolEventReceived(
+				listener.Get(), &subscription.token))) {
+			++recording->resources.skipped;
+			break;
+		}
+		_networkSubscriptions.push_back(std::move(subscription));
+	}
+	if (!CallRecordingDevTools(webview.get(), L"Network.enable",
+			LR"({"maxPostDataSize":1048576})", [recording](bool ok, PCWSTR) {
+				if (!ok) {
+					++recording->resources.skipped;
+				}
+			})) {
+		++recording->resources.skipped;
+	}
 	startScriptRecording(recording);
 	return true;
 }
@@ -1928,6 +2123,15 @@ bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
 	}
 	const auto recording = std::exchange(_resourceRecording, nullptr);
 	recording->acceptingScripts = false;
+	for (const auto &subscription : _networkSubscriptions) {
+		subscription.receiver->remove_DevToolsProtocolEventReceived(subscription.token);
+	}
+	_networkSubscriptions.clear();
+	for (auto entry : recording->requests) {
+		entry.insert(u"error"_q, u"Recording stopped before completion"_q);
+		SaveRequest(recording, entry);
+	}
+	recording->requests.clear();
 	if (canUsePageTools()) {
 		if (const auto webview = _handler->webview().try_as<ICoreWebView2_2>()) {
 			webview->remove_WebResourceResponseReceived(_resourceResponseToken);
@@ -1942,12 +2146,16 @@ bool Instance::stopResourceRecording(Fn<void(PageResources)> done) {
 	recording->done = [weak, debugger, done = std::move(done)](
 			PageResources result) mutable {
 		if (const auto instance = weak.get()
-			; debugger && instance && instance->canUsePageTools()) {
-			CallRecordingDevTools(
-				instance->_handler->webview().get(),
-				L"Debugger.disable",
-				L"{}",
-				[](bool, PCWSTR) {});
+			; instance && instance->canUsePageTools()) {
+			CallRecordingDevTools(instance->_handler->webview().get(),
+				L"Network.disable", L"{}", [](bool, PCWSTR) {});
+			if (debugger) {
+				CallRecordingDevTools(
+					instance->_handler->webview().get(),
+					L"Debugger.disable",
+					L"{}",
+					[](bool, PCWSTR) {});
+			}
 		}
 		done(std::move(result));
 	};
