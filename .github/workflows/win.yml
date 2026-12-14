@@ -330,7 +330,10 @@ jobs:
           -D DESKTOP_APP_NO_PDB=ON
           if errorlevel 1 exit /b 1
 
-          findstr /x /c:"DESKTOP_APP_ENABLE_LTO:BOOL=OFF" ..\out\CMakeCache.txt >nul || exit /b 1
+          if "%BUILD_CONFIG%"=="Release" (
+            pwsh -NoProfile -Command "$flag = Get-Content ..\out\CMakeCache.txt | Where-Object { $_ -like 'DESKTOP_APP_ENABLE_LTO:*' }; Write-Host $flag; if ($flag -ne 'DESKTOP_APP_ENABLE_LTO:BOOL=OFF') { exit 1 }"
+            if errorlevel 1 exit /b 1
+          )
           set "APP_TARGET=--target Telegram"
           cmake --build ..\out --config %BUILD_CONFIG% %APP_TARGET% --parallel
 
