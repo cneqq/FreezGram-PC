@@ -198,6 +198,7 @@ struct Config {
 	AsyncDialogHandler asyncDialogHandler;
 	PermissionHandler permissionHandler;
 	std::function<DataResult(DataRequest)> dataRequestHandler;
+	std::function<void()> refusedVulnerableHandler;
 	std::string dataProtocolOverride;
 	std::string dataRequestRedirectHost;
 	std::string userDataPath;
@@ -235,6 +236,7 @@ void ParseRangeHeaderFor(DataRequest &request, std::string_view header);
 	return Availability().error == Available::Error::None;
 }
 [[nodiscard]] bool HiddenSupported();
+[[nodiscard]] bool KnownVulnerable();
 [[nodiscard]] bool SupportsEmbedAfterCreate();
 [[nodiscard]] bool SeparateStorageIdSupported();
 
