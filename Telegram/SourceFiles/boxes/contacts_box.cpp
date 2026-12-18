@@ -18,7 +18,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/round_checkbox.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/popup_menu.h"
-#include "ui/painter.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
 
@@ -30,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "styles/style_ayu_icons.h"
 
+#include <QtGui/QPainter>
 
 namespace {
 
@@ -43,7 +43,7 @@ public:
 	void setSelected(bool selected, anim::type animated);
 
 	void paintUserpicOverlay(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -54,7 +54,7 @@ protected:
 	QMargins rightActionMargins() const override;
 	bool rightActionDisabled() const override;
 	void rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,
@@ -86,7 +86,7 @@ void SelectableContactRow::setSelected(
 }
 
 void SelectableContactRow::paintUserpicOverlay(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -124,7 +124,7 @@ bool SelectableContactRow::rightActionDisabled() const {
 }
 
 void SelectableContactRow::rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,

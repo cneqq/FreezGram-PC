@@ -408,6 +408,8 @@ public:
 	[[nodiscard]] bool showBotsInDrawer() const { return _showBotsInDrawer.current(); }
 	[[nodiscard]] bool showNewGroupInDrawer() const { return _showNewGroupInDrawer.current(); }
 	[[nodiscard]] bool showNewChannelInDrawer() const { return _showNewChannelInDrawer.current(); }
+	[[nodiscard]] bool newsEnabled() const { return _newsEnabled.current(); }
+	[[nodiscard]] rpl::producer<bool> newsEnabledChanges() const { return _newsEnabled.changes(); }
 	[[nodiscard]] bool showNewSecretChatInDrawer() const { return _showNewSecretChatInDrawer.current(); }
 	[[nodiscard]] bool showContactsInDrawer() const { return _showContactsInDrawer.current(); }
 	[[nodiscard]] bool showCallsInDrawer() const { return _showCallsInDrawer.current(); }
@@ -507,6 +509,7 @@ public:
 	void setShowBotsInDrawer(bool val);
 	void setShowNewGroupInDrawer(bool val);
 	void setShowNewChannelInDrawer(bool val);
+	void setNewsEnabled(bool val);
 	void setShowNewSecretChatInDrawer(bool val);
 	void setShowContactsInDrawer(bool val);
 	void setShowCallsInDrawer(bool val);
@@ -792,6 +795,8 @@ private:
 	rpl::variable<bool> _showBotsInDrawer = true;
 	rpl::variable<bool> _showNewGroupInDrawer = true;
 	rpl::variable<bool> _showNewChannelInDrawer = true;
+	// Older FreezGram builds had no News UI. Keep it opt-in on upgrade.
+	rpl::variable<bool> _newsEnabled = false;
 	rpl::variable<bool> _showNewSecretChatInDrawer = true;
 	rpl::variable<bool> _showContactsInDrawer = true;
 	rpl::variable<bool> _showCallsInDrawer = true;

@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ayu/ayu_settings.h"
 #include "data/notify/data_notify_settings.h"
-#include "data/data_channel.h"
 #include "data/data_chat_filters.h"
 #include "data/data_drafts.h"
 #include "data/data_folder.h"

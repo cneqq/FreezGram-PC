@@ -19,6 +19,7 @@
 #include "chat_helpers/message_field.h"
 #include "ayu/ui/settings/settings_appearance.h"
 #include "data/data_session.h"
+#include "dialogs/dialogs_preload_policy.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
@@ -211,7 +212,7 @@ struct AccountUserpicGeometry {
 	};
 }
 
-void PaintAccountOutline(Painter &p, QRect outer) {
+void PaintAccountOutline(QPainter &p, QRect outer) {
 	const auto line = st::mainMenuAccountLine;
 	const auto shift = st::lineWidth + (line * 0.5);
 	const auto rect = QRectF(outer).marginsRemoved(QMarginsF(
@@ -253,7 +254,7 @@ public:
 
 		paintRequest(
 		) | rpl::on_next([=] {
-			paint(Painter(this));
+			paint(QPainter(this));
 		}, lifetime());
 
 		enableMouseSelecting();
@@ -263,7 +264,7 @@ protected:
 	int contentHeight() const override { return _height; }
 
 private:
-	void paint(Painter &&p) {
+	void paint(QPainter &&p) {
 		const auto selected = isSelected();
 		if (selected && _st.itemBgOver->c.alpha() < 255) {
 			p.fillRect(0, 0, width(), _height, _st.itemBg);
@@ -328,7 +329,7 @@ public:
 
 		paintRequest(
 		) | rpl::on_next([=] {
-			paint(Painter(this));
+			paint(QPainter(this));
 		}, lifetime());
 
 		enableMouseSelecting();
@@ -338,7 +339,7 @@ protected:
 	int contentHeight() const override { return _height; }
 
 private:
-	void paint(Painter &&p) {
+	void paint(QPainter &&p) {
 		const auto selected = isSelected();
 		if (selected && _st.itemBgOver->c.alpha() < 255) {
 			p.fillRect(0, 0, width(), _height, _st.itemBg);
@@ -851,6 +852,37 @@ void BuildOther(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addDividerText(tr::ayu_DisableGlobalSearchDescription());
 }
 
+[[nodiscard]] QString ExperimentsTitle() {
+	return Lang::Id().startsWith(u"ru"_q) ? u"Эксперименты"_q : u"Experiments"_q;
+}
+
+const auto kExperimentsMeta = BuildHelper({
+	.id = FreezGramExperiments::Id(),
+	.parentId = AyuGhost::Id(),
+	.title = &tr::lng_settings_experimental,
+	.icon = &st::menuIconExperimental,
+}, [](SectionBuilder &builder) {
+	auto ayu = AyuSectionBuilder(builder);
+	const auto ru = Lang::Id().startsWith(u"ru"_q);
+	builder.addSkip();
+	ayu.addToggle({
+		.id = u"freezgram/batchDialogPreloads"_q,
+		.title = rpl::single(ru
+			? u"Бережная прокрутка списка чатов"_q
+			: u"Lightweight chat list scrolling"_q),
+		.getter = [] {
+			return Core::App().settings().readPref<bool>(Dialogs::PreloadPolicy::kPref);
+		},
+		.setter = [](bool enabled) {
+			Core::App().settings().writePref<bool>(Dialogs::PreloadPolicy::kPref, enabled);
+		},
+	});
+	builder.addDividerText(rpl::single(ru
+		? u"При плавной прокрутке объединяет проверки аватарок и превью сообщений. Они могут появиться чуть позже. На получение сообщений и уведомления не влияет."_q
+		: u"Groups avatar and message preview preload checks while scrolling. Previews may appear slightly later. Message delivery and notifications are unchanged."_q));
+	builder.addSkip();
+});
+
 const auto kMeta = BuildHelper({
 	.id = AyuGhost::Id(),
 	.parentId = AyuMain::Id(),
@@ -879,6 +911,11 @@ const auto kMeta = BuildHelper({
 		.targetSection = AyuAppearance::Id(),
 		.icon = { &st::menuIconPalette },
 	});
+	builder.addSectionButton({
+		.title = rpl::single(ExperimentsTitle()),
+		.targetSection = FreezGramExperiments::Id(),
+		.icon = { &st::menuIconExperimental },
+	});
 	ayu.addSectionDivider();
 	BuildGhostEssentials(builder);
 
@@ -886,11 +923,35 @@ const auto kMeta = BuildHelper({
 	BuildSpyEssentials(builder, ayu);
 
 	ayu.addSectionDivider();
+	builder.addSubsectionTitle(rpl::single(ru ? u"Новости"_q : u"News"_q));
+	ayu.addSettingToggle({
+		.id = u"freezgram/newsEnabled"_q,
+		.title = rpl::single(ru ? u"Включить Новости Telegram"_q : u"Enable Telegram News"_q),
+		.getter = &AyuSettings::newsEnabled,
+		.setter = &AyuSettings::setNewsEnabled,
+	});
+	builder.addDividerText(rpl::single(ru
+		? u"Для всех аккаунтов на этом компьютере. Обычные подписки на каналы не изменятся."_q
+		: u"Applies to all accounts on this computer. Your channel subscriptions stay unchanged."_q));
+	ayu.addSectionDivider();
 	BuildOther(builder, ayu);
 	builder.addSkip();
 });
 
 } // namespace
+
+FreezGramExperiments::FreezGramExperiments(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kExperimentsMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> FreezGramExperiments::title() {
+	return rpl::single(ExperimentsTitle());
+}
 
 rpl::producer<QString> AyuGhost::title() {
 	return rpl::single(u"FreezGram"_q);

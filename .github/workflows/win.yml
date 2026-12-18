@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - trial/desktop-7.5.3
       - 'codex/windows-release-*'
   workflow_dispatch:
     inputs:
@@ -30,8 +31,8 @@ jobs:
     env:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: ${{ inputs.only_libs && 'true' || 'false' }}
-      BUILD_CONFIG: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'Debug' || 'Release' }}
-      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '-debug' || '' }}
+      BUILD_CONFIG: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/trial/desktop-7.5.3') && 'Debug' || 'Release' }}
+      LIBRARY_CACHE_SUFFIX: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/trial/desktop-7.5.3') && '-debug' || '' }}
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
 
     defaults:
@@ -226,7 +227,7 @@ jobs:
 
       - name: Free up some disk space.
         shell: bash
-        run: bash "$TBUILD/$REPO_NAME/Telegram/build/prune_libraries.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+        run: bash "$TBUILD/$REPO_NAME/Telegram/build/libraries_prune.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
 
       - name: Save ThirdParty cache.
         if: steps.cache-third-party.outputs.cache-hit != 'true'

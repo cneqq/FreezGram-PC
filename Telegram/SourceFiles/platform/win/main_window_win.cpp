@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/win/main_window_win.h"
 
 #include "platform/platform_specific.h"
-#include "platform/platform_notifications_manager.h"
 #include "platform/win/tray_win.h"
 #include "platform/win/windows_dlls.h"
 #include "platform/win/integration_win.h"
@@ -23,8 +22,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/sandbox.h"
 #include "lang/lang_keys.h"
-#include "storage/localstorage.h"
-#include "ui/widgets/popup_menu.h"
 #include "ui/ui_utility.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
@@ -36,7 +33,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QScreen>
 #include <QtCore/QOperatingSystemVersion>
 
-#include <Shobjidl.h>
 #include <shellapi.h>
 #include <WtsApi32.h>
 #include <dwmapi.h>
@@ -44,8 +40,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <windows.ui.viewmanagement.h>
 #include <UIViewSettingsInterop.h>
 
-#include <Windowsx.h>
-#include <VersionHelpers.h>
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"

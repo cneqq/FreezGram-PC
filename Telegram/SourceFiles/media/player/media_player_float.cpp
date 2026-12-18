@@ -17,7 +17,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
-#include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h"
 #include "media/streaming/media_streaming_instance.h"
 #include "media/view/media_view_playback_progress.h"
@@ -59,8 +58,7 @@ bool RoundPainter::fillFrame(const QSize &size) {
 	const auto media = _item->media();
 	const auto covered = media
 		&& media->ttlSeconds()
-		&& _item->isIncomingUnreadMedia()
-		&& !AyuSettings::getInstance().keepsDeletedMessages(_item->history()->peer);
+		&& _item->isIncomingUnreadMedia();
 	const auto streamed = covered
 		? nullptr
 		: instance()->roundVideoStreamed(_item);
@@ -413,7 +411,7 @@ void FloatController::checkCurrent() {
 	if (const auto item = audio->session().data().message(fullId)) {
 		if (const auto media = item->media()) {
 			if (const auto document = media->document()) {
-				if (document->isVideoMessage()) {
+				if (document->isVideoMessage() && !media->ttlSeconds()) {
 					create(item);
 				}
 			}
@@ -608,7 +606,7 @@ void FloatController::updateColumnCorner(QPoint center) {
 	Expects(!_items.empty());
 
 	auto size = _items.back()->widget->size();
-	auto min = INT_MAX;
+	auto min = std::numeric_limits<int>::max();
 	auto column = Core::App().settings().floatPlayerColumn();
 	auto corner = Core::App().settings().floatPlayerCorner();
 	auto checkSection = [&](

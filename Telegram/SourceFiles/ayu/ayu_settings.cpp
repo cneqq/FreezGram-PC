@@ -1127,6 +1127,12 @@ void AyuSettings::setShowNewChannelInDrawer(bool val) {
 	save();
 }
 
+void AyuSettings::setNewsEnabled(bool val) {
+	if (_newsEnabled.current() == val) return;
+	_newsEnabled = val;
+	save();
+}
+
 void AyuSettings::setShowNewSecretChatInDrawer(bool val) {
 	if (_showNewSecretChatInDrawer.current() == val) return;
 	_showNewSecretChatInDrawer = val;
@@ -1463,6 +1469,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"showBotsInDrawer", s._showBotsInDrawer.current()},
 		{"showNewGroupInDrawer", s._showNewGroupInDrawer.current()},
 		{"showNewChannelInDrawer", s._showNewChannelInDrawer.current()},
+		{"freezgramNewsEnabled", s._newsEnabled.current()},
 		{"showNewSecretChatInDrawer", s._showNewSecretChatInDrawer.current()},
 		{"showContactsInDrawer", s._showContactsInDrawer.current()},
 		{"showCallsInDrawer", s._showCallsInDrawer.current()},
@@ -1608,6 +1615,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._showBotsInDrawer = j.value("showBotsInDrawer", defaults._showBotsInDrawer.current());
 	s._showNewGroupInDrawer = j.value("showNewGroupInDrawer", defaults._showNewGroupInDrawer.current());
 	s._showNewChannelInDrawer = j.value("showNewChannelInDrawer", defaults._showNewChannelInDrawer.current());
+	s._newsEnabled = j.value("freezgramNewsEnabled", defaults._newsEnabled.current());
 	s._showNewSecretChatInDrawer = j.value("showNewSecretChatInDrawer", defaults._showNewSecretChatInDrawer.current());
 	s._showContactsInDrawer = j.value("showContactsInDrawer", defaults._showContactsInDrawer.current());
 	s._showCallsInDrawer = j.value("showCallsInDrawer", defaults._showCallsInDrawer.current());

@@ -29,4 +29,12 @@ private:
 
 [[nodiscard]] Type AyuGhostId();
 
+class FreezGramExperiments : public Section<FreezGramExperiments> {
+public:
+	FreezGramExperiments(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+	[[nodiscard]] rpl::producer<QString> title() override;
+};
+
 } // namespace Settings

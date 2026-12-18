@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_invite.h"
 #include "api/api_global_privacy.h"
+#include "api/api_news_feed.h"
 #include "api/api_premium.h"
 #include "apiwrap.h"
 #include "base/options.h"
@@ -85,6 +86,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_thread.h"
 #include "data/data_user.h"
 #include "data/data_web_page.h"
+#include "dialogs/dialogs_news_section.h"
 #include "dialogs/ui/chat_search_in.h"
 #include "history/view/history_view_chat_section.h"
 #include "history/view/history_view_scheduled_section.h"
@@ -676,14 +678,7 @@ void SessionNavigation::resolveChannelById(
 
 void SessionNavigation::showMessageByLinkResolved(
 		not_null<HistoryItem*> item,
-		const PeerByLinkInfo &info) {
-	auto params = SectionShow{
-		SectionShow::Way::Forward
-	};
-	params.origin = SectionShow::OriginMessage{
-		info.clickFromMessageId
-	};
-	params.highlight.pollOption = info.pollOption;
+		const SectionShow &params) {
 	const auto peer = item->history()->peer;
 	const auto topicId = peer->isForum() ? item->topicRootId() : 0;
 	if (topicId && !(peer->isBot() && peer->forum()->topicDeleted(topicId))) {
@@ -740,6 +735,8 @@ void SessionNavigation::showPeerByLinkResolved(
 		info.clickFromMessageId
 	};
 	params.highlight.pollOption = info.pollOption;
+	auto messageParams = params;
+	messageParams.videoTimestamp = info.videoTimestamp;
 	if (info.voicechatHash && peer->isChannel()) {
 		// First show the channel itself.
 		crl::on_main(this, [=] {
@@ -795,16 +792,17 @@ void SessionNavigation::showPeerByLinkResolved(
 		const auto controller = parentController();
 		if (const auto forum = peer->forum()) {
 			if (controller->windowId().hasChatsList()
+				&& (controller->windowId().type != SeparateType::News)
 				&& !controller->adaptive().isOneColumn()
 				&& controller->shownForum().current() != forum
 				&& !forum->peer()->useSubsectionTabs()) {
 				controller->showForum(forum);
 			}
 		}
-		showRepliesForMessage(history, threadId->id, msgId, params);
+		showRepliesForMessage(history, threadId->id, msgId, messageParams);
 	} else if (const auto commentId = std::get_if<CommentId>(&replies)) {
 		const auto history = peer->owner().history(peer);
-		showRepliesForMessage(history, msgId, commentId->id, params);
+		showRepliesForMessage(history, msgId, commentId->id, messageParams);
 	} else if (info.sidebar && resolveType == ResolveType::Default) {
 		OpenPeerWithSidebar(this, peer, info.sharedMediaTab, params, msgId);
 	} else if (resolveType == ResolveType::Profile) {
@@ -894,16 +892,20 @@ void SessionNavigation::showPeerByLinkResolved(
 			applyBotStartToken();
 			parentController()->showForum(peer->forum(), params, msgId);
 		} else if (const auto item = peer->owner().message(peer, msgId)) {
-			showMessageByLinkResolved(item, info);
+			showMessageByLinkResolved(item, messageParams);
 		} else {
 			const auto callback = crl::guard(this, [=] {
 				if (const auto item = peer->owner().message(peer, msgId)) {
-					showMessageByLinkResolved(item, info);
+					showMessageByLinkResolved(item, messageParams);
 				} else if (bot) {
 					const auto history = peer->owner().history(peer);
-					showRepliesForMessage(history, msgId, MsgId(), params);
+					showRepliesForMessage(
+						history,
+						msgId,
+						MsgId(),
+						messageParams);
 				} else {
-					showPeerHistory(peer, params, msgId);
+					showPeerHistory(peer, messageParams, msgId);
 				}
 			});
 			peer->session().api().requestMessageData(peer, msgId, callback);
@@ -990,7 +992,6 @@ void SessionNavigation::showPeerByLinkResolved(
 		} else {
 			const auto draft = info.text;
 			const auto historyInNewWindow = info.historyInNewWindow;
-			params.videoTimestamp = info.videoTimestamp;
 			crl::on_main(this, [=] {
 				if (peer->isUser() && !draft.isEmpty()) {
 					Data::SetChatLinkDraft(peer, { draft });
@@ -1003,10 +1004,10 @@ void SessionNavigation::showPeerByLinkResolved(
 				if (separate) {
 					separate->sessionController()->showPeerHistory(
 						peer,
-						params,
+						messageParams,
 						msgId);
 				} else {
-					showPeerHistory(peer, params, msgId);
+					showPeerHistory(peer, messageParams, msgId);
 				}
 			});
 		}
@@ -1398,6 +1399,24 @@ void SessionNavigation::showRepliesForMessage(
 		MsgId rootId,
 		MsgId commentId,
 		const SectionShow &params) {
+	const auto activation = params.activation;
+	const auto refuseUnavailable = [=](not_null<PeerData*> peer) {
+		if (peer->isBroadcast()) {
+			return false;
+		}
+		const auto reason = peer->computeUnavailableReason();
+		if (reason.isEmpty()) {
+			return false;
+		} else if (activation != anim::activation::background
+			&& !parentController()->window().locked()) {
+			parentController()->show(Ui::MakeInformBox(reason));
+			parentController()->window().activate();
+		}
+		return true;
+	};
+	if (refuseUnavailable(history->peer)) {
+		return;
+	}
 	if (const auto topic = history->peer->forumTopicFor(rootId)) {
 		auto replies = topic->replies();
 		if (replies->unreadCountKnown()) {
@@ -1410,6 +1429,7 @@ void SessionNavigation::showRepliesForMessage(
 				commentId,
 				params.highlight);
 			memento->setFromTopic(topic);
+			memento->setVideoTimestamp(params.videoTimestamp);
 			showSection(std::move(memento), params);
 			return;
 		}
@@ -1484,19 +1504,22 @@ void SessionNavigation::showRepliesForMessage(
 			}
 			if (deleted || item) {
 				using namespace HistoryView;
-				auto memento = item
-					? std::make_shared<ChatMemento>(
-						ChatMemento::Comments(),
-						item,
-						commentId)
-					: std::make_shared<ChatMemento>(ChatViewId{
-						.history = history,
-						.repliesRootId = rootId,
-					}, commentId);
+				const auto viewId = ChatViewId{
+					.history = item ? item->history() : history,
+					.repliesRootId = item ? item->id : rootId,
+				};
+				if (refuseUnavailable(viewId.history->peer)) {
+					return;
+				}
+				auto memento = std::make_shared<ChatMemento>(
+					viewId,
+					commentId,
+					params.highlight);
 				memento->setReadInformation(
 					data.vread_inbox_max_id().value_or_empty(),
 					data.vunread_count().v,
 					data.vread_outbox_max_id().value_or_empty());
+				memento->setVideoTimestamp(params.videoTimestamp);
 				showSection(std::move(memento), params);
 			}
 		});
@@ -1609,6 +1632,22 @@ void SessionNavigation::showByInitialId(
 		clearSectionStack(instant);
 		parent->openFolder(id.folder());
 		break;
+	case SeparateType::News: {
+		if (!Api::NewsAvailable(&parent->session())) {
+			const auto window = &parent->window();
+			crl::on_main(window, [=] { Core::App().closeWindow(window); });
+			break;
+		}
+		clearSectionStack(instant);
+		const auto shown = Dialogs::FindNewsSection(&parent->session());
+		if (shown && shown->controller() != parent) {
+			shown->controller()->closeNews();
+		}
+		parent->content()->showFirstSection(
+			std::make_shared<Dialogs::NewsMemento>(),
+			anim::type::instant);
+		break;
+	}
 	case SeparateType::Forum:
 		clearSectionStack(instant);
 		parent->showForum(id.forum(), instant);
@@ -1900,7 +1939,7 @@ SessionController::SessionController(
 			&& !document->filepath().isEmpty();
 	}) | rpl::on_next([=](not_null<DocumentData*> document) {
 		_pendingOpenDocumentId = {};
-		File::Launch(document->filepath());
+		File::Launch(document->filepath(), File::LaunchMode::OnlyIfUnlocked);
 	}, _lifetime);
 
 	session->downloaderTaskFinished(
@@ -1910,7 +1949,9 @@ SessionController::SessionController(
 		if (_pendingOpenPhoto.media->saveToFile(_pendingOpenPhoto.filepath)) {
 			_pendingOpenPhoto.data->setLocation(
 				Core::FileLocation(_pendingOpenPhoto.filepath));
-			File::Launch(_pendingOpenPhoto.filepath);
+			File::Launch(
+				_pendingOpenPhoto.filepath,
+				File::LaunchMode::OnlyIfUnlocked);
 		}
 		_pendingOpenPhoto = {};
 	}, _lifetime);
@@ -2296,11 +2337,13 @@ bool SessionController::openFolderInDifferentWindow(
 }
 
 void SessionController::openFolder(not_null<Data::Folder*> folder) {
-	if (openFolderInDifferentWindow(folder)) {
+	if (openFolderInDifferentWindow(folder)
+		|| (windowId().type == SeparateType::News)) {
 		return;
 	} else if (_openedFolder.current() != folder) {
 		resetFakeUnreadWhileOpened();
 	}
+	closeNews();
 	if (activeChatsFilterCurrent() != 0) {
 		setActiveChatsFilter(0);
 	} else if (adaptive().isOneColumn()) {
@@ -2340,6 +2383,7 @@ void SessionController::openCommunity(not_null<Data::CommunityInfo*> info) {
 	} else if (_openedCommunity.current() != info) {
 		resetFakeUnreadWhileOpened();
 	}
+	closeNews();
 	if (activeChatsFilterCurrent() != 0) {
 		setActiveChatsFilter(0);
 	} else if (adaptive().isOneColumn()) {
@@ -2391,6 +2435,30 @@ SessionController::openedCommunity() const {
 	return _openedCommunity;
 }
 
+void SessionController::openNews() {
+	if (!Api::NewsAvailable(&session())) {
+		return;
+	}
+	const auto shown = Dialogs::FindNewsSection(&session());
+	if (shown
+		&& ((shown->controller() != this)
+			|| (windowId().type == SeparateType::News))) {
+		shown->controller()->window().activate();
+		return;
+	} else if (!_hasDialogs) {
+		return;
+	}
+	content()->showFirstSection(
+		std::make_shared<Dialogs::NewsMemento>(),
+		anim::type::normal);
+}
+
+void SessionController::closeNews() {
+	if (const auto main = widget()->sessionContent()) {
+		main->closeFirstSection(anim::type::normal);
+	}
+}
+
 bool SessionController::showForumInDifferentWindow(
 		not_null<Data::Forum*> forum,
 		const SectionShow &params,
@@ -2412,7 +2480,8 @@ bool SessionController::showForumInDifferentWindow(
 		window->sessionController()->showForum(forum, params, showAtMsgId);
 		window->activate();
 		return true;
-	} else if (windowId().hasChatsList()) {
+	} else if (windowId().hasChatsList()
+		&& (windowId().type != SeparateType::News)) {
 		return false;
 	}
 	const auto account = not_null(&session().account());
@@ -2446,6 +2515,7 @@ void SessionController::showForum(
 		}
 		return;
 	}
+	closeNews();
 	_shownForumLifetime.destroy();
 	if (_shownForum.current() != forum) {
 		resetFakeUnreadWhileOpened();
@@ -3328,6 +3398,36 @@ void SessionController::showInNewWindow(
 		showThread(id.thread, msgId, SectionShow::Way::ClearStack);
 		return;
 	}
+	const auto history = (id.type == SeparateType::Chat)
+		? id.thread->asHistory()
+		: nullptr;
+	if (history && !history->asForum() && !history->peer->monoforum()) {
+		const auto retry = crl::guard(this, [=] {
+			showInNewWindow(id, msgId);
+		});
+		for (const auto &controller : session().windows()) {
+			const auto owner = controller->windowId().chat();
+			if (controller->windowId() != id
+				&& (controller == this
+					|| controller->windowId().hasChatsList()
+					|| owner)
+				&& controller->activeChatCurrent().thread() == id.thread) {
+				if (controller->content()->preventsCloseSection(retry)) {
+					return;
+				}
+				if (owner) {
+					controller->showByInitialId();
+					if (controller->activeChatCurrent().thread() == id.thread) {
+						return;
+					}
+				} else {
+					controller->clearSectionStack();
+				}
+			}
+		}
+		Core::App().ensureSeparateWindowFor(id, msgId);
+		return;
+	}
 	const auto active = activeChatCurrent();
 	// windows check active forum / active archive
 	const auto fromActive = active.thread()
@@ -3443,6 +3543,7 @@ void SessionController::cancelUploadLayer(not_null<HistoryItem*> item) {
 void SessionController::showSection(
 		std::shared_ptr<SectionMemento> memento,
 		const SectionShow &params) {
+	_storyBoostsRequired = params.storyBoostsRequired;
 	if (!params.thirdColumn
 		&& widget()->showSectionInExistingLayer(memento.get(), params)) {
 		return;
@@ -3451,6 +3552,7 @@ void SessionController::showSection(
 }
 
 void SessionController::showBackFromStack(const SectionShow &params) {
+	_storyBoostsRequired = params.storyBoostsRequired;
 	const auto bad = [&] {
 		// If we show a currently-being-destroyed topic, then
 		// skip it and show back one more.
@@ -3540,6 +3642,7 @@ void SessionController::setActiveChatsFilter(
 		return;
 	}
 	applyActiveChatsFilter(id);
+	closeNews();
 	if (adaptive().isOneColumn()) {
 		clearSectionStack(params);
 	}
@@ -3613,13 +3716,16 @@ bool SessionController::openPhotoExternal(
 	if (!OptionExternalMediaViewer.value()
 		|| HasSavingRestriction(item)) {
 		return false;
+	} else if (Core::App().passcodeLocked()) {
+		return true;
 	}
 	const auto media = photo->createMediaView();
 	const auto existing = photo->location(true).name();
 	if (!existing.isEmpty()) {
-		File::Launch(existing);
+		File::Launch(existing, File::LaunchMode::OnlyIfUnlocked);
 		return true;
 	}
+	const auto weak = base::make_weak(this);
 	const auto filepath = FileNameForSave(
 		&session(),
 		tr::lng_save_photo(tr::now),
@@ -3627,10 +3733,13 @@ bool SessionController::openPhotoExternal(
 		u"photo"_q,
 		u".jpg"_q,
 		false);
+	if (!weak) {
+		return true;
+	}
 	if (media->loaded()) {
 		if (media->saveToFile(filepath)) {
 			photo->setLocation(Core::FileLocation(filepath));
-			File::Launch(filepath);
+			File::Launch(filepath, File::LaunchMode::OnlyIfUnlocked);
 		}
 		return true;
 	}
@@ -3690,6 +3799,9 @@ void SessionController::openDocument(
 		if (OptionExternalMediaViewer.value()
 			&& !document->isTheme()
 			&& !HasSavingRestriction(item)) {
+			if (Core::App().passcodeLocked()) {
+				return;
+			}
 			const auto filepath = document->filepath();
 			if (filepath.isEmpty()) {
 				if (document->loadedInMediaCache()) {
@@ -3701,7 +3813,7 @@ void SessionController::openDocument(
 					DocumentSaveClickHandler::Mode::ToFile);
 				return;
 			}
-			File::Launch(filepath);
+			File::Launch(filepath, File::LaunchMode::OnlyIfUnlocked);
 			return;
 		}
 		using namespace Media::View;
@@ -3723,7 +3835,8 @@ void SessionController::openDocument(
 			message.monoforumPeerId,
 			false,
 			usedTimestamp,
-			message.showDrawButton));
+			message.showDrawButton,
+			videoTimestampOverride.has_value()));
 		return;
 	}
 	Data::ResolveDocument(
@@ -4358,6 +4471,10 @@ QString SessionController::highlightControlId() const {
 
 bool SessionController::takeHighlightControlId(const QString &id) {
 	return _window->takeHighlightControlId(id);
+}
+
+bool SessionController::takeStoryBoostsRequired() {
+	return base::take(_storyBoostsRequired);
 }
 
 void SessionController::checkHighlightControl(

@@ -7,15 +7,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_news_feed.h"
 
+#include "api/api_news_settings.h"
 #include "apiwrap.h"
 #include "core/application.h"
 #include "data/components/sponsored_messages.h"
 #include "data/data_channel.h"
 #include "data/data_histories.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
+#include "dialogs/dialogs_news_section.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "window/window_separate_id.h"
+#include "window/window_session_controller.h"
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
@@ -232,20 +238,54 @@ constexpr auto kVisitBackgroundTimeout = 5 * 60 * crl::time(1000);
 
 } // namespace
 
-rpl::producer<bool> NewsAvailableValue(not_null<Main::Session*>) {
-	return rpl::single(false);
+bool NewsAvailable(not_null<Main::Session*> session) {
+	if (!AyuSettings::getInstance().newsEnabled()) {
+		return false;
+	}
+	const auto value = session->appConfig().get<QString>(
+		u"news_feed"_q,
+		u"enabled"_q);
+	return (value == u"premium"_q)
+		? session->premium()
+		: (value != u"disabled"_q);
 }
 
-bool UsesNewsSubscription(not_null<PeerData*>) {
-	return false;
+rpl::producer<bool> NewsAvailableValue(not_null<Main::Session*> session) {
+	const auto weak = base::make_weak(session);
+	return rpl::merge(
+		session->appConfig().value(),
+		AyuSettings::getInstance().newsEnabledChanges() | rpl::to_empty,
+		Data::AmPremiumValue(session) | rpl::to_empty
+	) | rpl::take_while([=] {
+		return weak != nullptr;
+	}) | rpl::map([=] {
+		return NewsAvailable(session);
+	}) | rpl::distinct_until_changed();
+}
+
+bool UsesNewsSubscription(not_null<PeerData*> peer) {
+	return peer->isBroadcast() && NewsAvailable(&peer->session());
 }
 
 bool CloseNewsOnError(
-		not_null<Main::Session*>,
+		not_null<Main::Session*> session,
 		const MTP::Error &error) {
 	const auto &type = error.type();
-	return (type == u"ACCESS_DENIED"_q)
-		|| (type == u"PREMIUM_ACCOUNT_REQUIRED"_q);
+	if (type != u"ACCESS_DENIED"_q
+		&& type != u"PREMIUM_ACCOUNT_REQUIRED"_q) {
+		return false;
+	}
+	if (const auto section = Dialogs::FindNewsSection(session)) {
+		crl::on_main(section, [=] {
+			const auto controller = section->controller();
+			if (controller->windowId().type == Window::SeparateType::News) {
+				Core::App().closeWindow(&controller->window());
+			} else {
+				controller->closeNews();
+			}
+		});
+	}
+	return true;
 }
 
 bool NewsFeedBefore(
@@ -272,16 +312,18 @@ NewsFeed::NewsFeed(
 }
 
 void NewsFeed::requestNext(int limit) {
-	if (_requestId || _full) {
+	if (_requestId || _full || !NewsAvailable(_session)) {
 		return;
 	} else if (_type == NewsFeedType::ForYou) {
 		requestForYou(limit);
 		return;
 	}
 	using Flag = MTPfeed_getFeed::Flag;
+	const auto revision = _session->api().newsSettings().nextSourcesRevision();
 	_requestId = _api.request(MTPfeed_GetFeed(
 		MTP_flags(_offset ? Flag::f_offset_position : Flag()),
 		MTP_int(kAddedFeedFilterId),
+		MTPFeedSourcesSettings(), // settings
 		_offset ? PositionToMTP(_offset) : MTPFeedPosition(),
 		MTP_int(0),
 		MTP_int(limit),
@@ -290,8 +332,11 @@ void NewsFeed::requestNext(int limit) {
 		MTP_long(0)
 	)).done([=](const MTPfeed_FeedMessages &result) {
 		_requestId = 0;
+		_session->api().newsSettings().applyFeed(result, revision);
 		if (result.type() == mtpc_feed_feedMessages) {
 			applyPage(result.c_feed_feedMessages());
+		} else if (!_offset) {
+			_pages.fire(NewsFeedPage());
 		}
 	}).fail([=](const MTP::Error &error) {
 		_requestId = 0;
@@ -315,7 +360,7 @@ void NewsFeed::requestForYou(int limit) {
 }
 
 void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
-	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
+	if (_adsRequestId || _adsFinished || !_query.isEmpty() || !NewsAvailable(_session)) {
 		return;
 	} else if (AyuSettings::getInstance().disableAdsStrictly()) {
 		_adsFinished = true;
@@ -534,7 +579,10 @@ void NewsReadMark::applyMark(Data::MessagePosition mark) {
 }
 
 void NewsReadMark::send() {
-	if (_requestId) {
+	if (!NewsAvailable(_session)) {
+		dropPending();
+		return;
+	} else if (_requestId) {
 		return;
 	} else if (!NewsFeedBefore(_mark, _pending.till)) {
 		dropPending();
@@ -568,9 +616,11 @@ void NewsReadMark::sendDone(const MTPUpdates &result) {
 }
 
 void NewsReadMark::requestConfirmation(Data::MessagePosition till) {
+	const auto revision = _session->api().newsSettings().nextSourcesRevision();
 	_requestId = _api.request(MTPfeed_GetFeed(
 		MTP_flags(0),
 		MTP_int(kAddedFeedFilterId),
+		MTPFeedSourcesSettings(), // settings
 		MTPFeedPosition(),
 		MTP_int(0),
 		MTP_int(1),
@@ -578,6 +628,7 @@ void NewsReadMark::requestConfirmation(Data::MessagePosition till) {
 		MTPFeedPosition(),
 		MTP_long(0)
 	)).done([=](const MTPfeed_FeedMessages &result) {
+		_session->api().newsSettings().applyFeed(result, revision);
 		if (result.type() == mtpc_feed_feedMessages) {
 			notifyExistingPostsLoaded(
 				AddExistingPosts(_session, result.c_feed_feedMessages()));
