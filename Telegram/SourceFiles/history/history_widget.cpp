@@ -7508,6 +7508,19 @@ bool HistoryWidget::updateCmdStartShown() {
 			},
 			[=] { updateFieldSize(); },
 			session().data().customEmojiManager().factory());
+		if (!bot->botInfo->botMenuButtonUrl.isEmpty()) {
+			InlineBots::SetupRecordingMenu(_botMenu.get(), [=] {
+				if (!bot->botInfo || bot->botInfo->botMenuButtonUrl.isEmpty()) {
+					return;
+				}
+				session().attachWebView().open({
+					.bot = bot,
+					.context = { .controller = controller(), .recordOnLaunch = true },
+					.button = { .url = bot->botInfo->botMenuButtonUrl.toUtf8() },
+					.source = InlineBots::WebViewSourceBotMenu(),
+				});
+			});
+		}
 		{
 			using namespace HistoryView::Controls;
 			_botMenu->lifetime().make_state<BotMenuHoldTracker>(

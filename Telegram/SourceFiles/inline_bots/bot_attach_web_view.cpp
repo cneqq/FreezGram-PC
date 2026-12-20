@@ -83,6 +83,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/dropdown_menu.h"
 #include "ui/widgets/popup_menu.h"
+#include "base/event_filter.h"
 #include "ui/basic_click_handlers.h"
 #include "ui/delayed_activation.h"
 #include "ui/painter.h"
@@ -110,6 +111,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ui/settings/settings_main.h"
 
 
 namespace InlineBots {
@@ -1511,6 +1513,8 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.fullscreen = args.result.fullscreen,
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
+		.recordOnLaunch = _context.recordOnLaunch
+			|| Settings::MiniAppAutoRecordingEnabled(),
 		.downloadsProgress = downloads->progress(_bot),
 	});
 	started(args.result.queryId);
@@ -2837,9 +2841,25 @@ void AttachWebView::resolveUsername(
 	}).send();
 }
 
+void SetupRecordingMenu(not_null<Ui::RpWidget*> button, Fn<void()> open) {
+#ifdef Q_OS_WIN
+	const auto menu = button->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+	base::install_event_filter(button, [=](not_null<QEvent*> event) {
+		if (event->type() != QEvent::ContextMenu) {
+			return base::EventFilterResult::Continue;
+		}
+		*menu = base::make_unique_q<Ui::PopupMenu>(button, st::defaultPopupMenu);
+		(*menu)->addAction(Settings::MiniAppRecordActionText(), open);
+		(*menu)->popup(static_cast<QContextMenuEvent*>(event.get())->globalPos());
+		return base::EventFilterResult::Cancel;
+	}, button->lifetime());
+#endif
+}
+
 void AttachWebView::open(WebViewDescriptor &&descriptor) {
 	for (const auto &instance : _instances) {
-		if (instance->bot() == descriptor.bot
+		if (!descriptor.context.recordOnLaunch
+			&& instance->bot() == descriptor.bot
 			&& instance->source() == descriptor.source) {
 			instance->activate();
 			return;

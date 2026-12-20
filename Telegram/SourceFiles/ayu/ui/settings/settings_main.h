@@ -27,6 +27,8 @@ private:
 };
 
 [[nodiscard]] bool MiniAppInspectorEnabled();
+[[nodiscard]] bool MiniAppAutoRecordingEnabled();
+[[nodiscard]] QString MiniAppRecordActionText();
 
 class FreezGramTools final : public Section<FreezGramTools> {
 public:

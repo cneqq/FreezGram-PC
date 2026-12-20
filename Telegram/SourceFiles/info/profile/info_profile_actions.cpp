@@ -2433,16 +2433,19 @@ void DetailsFiller::addMainApp(not_null<UserData*> user) {
 	button->setFullRadius(true);
 
 	const auto controller = _controller->parentController();
-	button->setClickedCallback([=] {
+	const auto openApp = [=](bool record) {
 		user->session().attachWebView().open({
 			.bot = user,
 			.context = {
 				.controller = controller,
 				.maySkipConfirmation = true,
+				.recordOnLaunch = record,
 			},
 			.source = InlineBots::WebViewSourceBotProfile(),
 		});
-	});
+	};
+	button->setClickedCallback([=] { openApp(false); });
+	InlineBots::SetupRecordingMenu(button, [=] { openApp(true); });
 
 	const auto url = tr::lng_mini_apps_tos_url(tr::now);
 	auto textProducer = rpl::combine(

@@ -228,7 +228,10 @@ struct WebViewContext {
 	std::optional<Api::SendAction> action;
 	bool fullscreen = false;
 	bool maySkipConfirmation = false;
+	bool recordOnLaunch = false;
 };
+
+void SetupRecordingMenu(not_null<Ui::RpWidget*> button, Fn<void()> open);
 
 struct WebViewDescriptor {
 	not_null<UserData*> bot;

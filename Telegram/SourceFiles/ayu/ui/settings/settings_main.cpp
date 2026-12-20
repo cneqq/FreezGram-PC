@@ -57,6 +57,7 @@ using namespace Builder;
 namespace {
 
 constexpr auto kMiniAppInspectorPref = "freezgram.miniAppInspector";
+constexpr auto kMiniAppAutoRecordingPref = "freezgram.miniAppAutoRecording";
 
 void BuildLogo(SectionBuilder &builder) {
 	builder.add([](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
@@ -329,6 +330,18 @@ const auto kToolsMeta = BuildHelper({
 			Core::App().settings().writePref<bool>(kMiniAppInspectorPref, enabled);
 		},
 	});
+#ifdef Q_OS_WIN
+	ayu.addToggle({
+		.id = u"freezgram/tools/miniAppAutoRecording"_q,
+		.title = rpl::single(SessionsText(
+			u"Автоматически записывать мини аппки"_q,
+			u"Record mini apps on launch"_q)),
+		.getter = [] { return MiniAppAutoRecordingEnabled(); },
+		.setter = [](bool enabled) {
+			Core::App().settings().writePref<bool>(kMiniAppAutoRecordingPref, enabled);
+		},
+	});
+#endif
 	builder.addSkip();
 });
 
@@ -514,6 +527,14 @@ Type AyuMainId() {
 
 bool MiniAppInspectorEnabled() {
 	return Core::App().settings().readPref<bool>(kMiniAppInspectorPref, true);
+}
+
+bool MiniAppAutoRecordingEnabled() {
+	return Core::App().settings().readPref<bool>(kMiniAppAutoRecordingPref, false);
+}
+
+QString MiniAppRecordActionText() {
+	return SessionsText(u"Открыть с записью"_q, u"Open with recording"_q);
 }
 
 } // namespace Settings

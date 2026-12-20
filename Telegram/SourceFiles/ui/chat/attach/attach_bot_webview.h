@@ -163,6 +163,7 @@ struct Args {
 	bool fullscreen = false;
 	bool sameOrigin = false;
 	bool allowClipboardRead = false;
+	bool recordOnLaunch = false;
 	rpl::producer<DownloadsProgress> downloadsProgress;
 };
 

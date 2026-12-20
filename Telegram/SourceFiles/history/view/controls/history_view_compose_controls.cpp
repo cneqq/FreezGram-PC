@@ -5790,6 +5790,19 @@ bool ComposeControls::refreshBotMenuButton() {
 			},
 			[=] { updateControlsGeometry(_wrap->size()); },
 			session().data().customEmojiManager().factory());
+		if (!bot->botInfo->botMenuButtonUrl.isEmpty()) {
+			InlineBots::SetupRecordingMenu(_botMenu.get(), [=] {
+				if (!bot->botInfo || bot->botInfo->botMenuButtonUrl.isEmpty()) {
+					return;
+				}
+				session().attachWebView().open({
+					.bot = bot,
+					.context = { .controller = _regularWindow, .recordOnLaunch = true },
+					.button = { .url = bot->botInfo->botMenuButtonUrl.toUtf8() },
+					.source = InlineBots::WebViewSourceBotMenu(),
+				});
+			});
+		}
 		_botMenu->lifetime().make_state<Controls::BotMenuHoldTracker>(
 			_botMenu.get(),
 			Controls::kBotMenuHoldDuration,

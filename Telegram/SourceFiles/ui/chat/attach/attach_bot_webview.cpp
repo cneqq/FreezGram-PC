@@ -1869,6 +1869,18 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 		_externalShellBootstrapped = false;
 		NavigateToExternalShellTop(&_webview->window);
 	} else {
+#ifdef Q_OS_WIN
+		if (args.recordOnLaunch) {
+			_webview->window.recordBeforeNavigation(crl::guard(this, [=](bool ok) {
+				if (ok) {
+					_resourceRecording = ResourceRecording::Manual;
+					showToast({ tr::lng_bot_record_resources_started(tr::now) });
+				} else {
+					showToast({ tr::lng_bot_record_resources_failed(tr::now) });
+				}
+			}));
+		}
+#endif
 		_webview->window.navigate(url);
 		_widget->setBackAllowed(allowBack);
 	}
