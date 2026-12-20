@@ -82,6 +82,7 @@ public:
 	[[nodiscard]] bool canUsePageTools() const;
 	bool openDeveloperTools();
 	bool startResourceRecording();
+	void recordBeforeNavigation(Fn<void(bool)> done);
 	bool stopResourceRecording(Fn<void(PageResources)> done);
 	void setMessageHandler(Fn<void(Message)> handler);
 	void setMessageHandler(Fn<void(std::string)> handler);

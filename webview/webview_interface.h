@@ -90,6 +90,9 @@ public:
 	virtual bool startResourceRecording() {
 		return false;
 	}
+	virtual void recordBeforeNavigation(Fn<void(bool)> done) {
+		done(false);
+	}
 	virtual bool stopResourceRecording(Fn<void(PageResources)>) {
 		return false;
 	}

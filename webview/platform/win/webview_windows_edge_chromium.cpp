@@ -1603,6 +1603,7 @@ public:
 	[[nodiscard]] bool canUsePageTools() const override;
 	bool openDeveloperTools() override;
 	bool startResourceRecording() override;
+	void recordBeforeNavigation(Fn<void(bool)> done) override;
 	bool stopResourceRecording(Fn<void(PageResources)> done) override;
 
 	void init(std::string js) override;
@@ -1659,6 +1660,8 @@ private:
 	bool _pendingFocus = false;
 	bool _readyFlag = false;
 	bool _readyProcessed = false;
+	Fn<void(bool)> _beforeNavigation;
+	bool _networkPending = false;
 	bool _initPending = false;
 	bool _processingSteps = false;
 	bool _hidden = false;
@@ -1888,12 +1891,26 @@ void Instance::processReadySteps() {
 void Instance::processNextReadyStep() {
 	if (!ready()
 		|| !_readyProcessed
+		|| _networkPending
 		|| _initPending
 		|| _processingSteps) {
 		return;
 	}
 	_processingSteps = true;
 	const auto guard = base::make_weak(this);
+	if (_beforeNavigation) {
+		if (!startResourceRecording()) {
+			auto done = std::exchange(_beforeNavigation, {});
+			done(false);
+		}
+		if (!guard) {
+			return;
+		}
+		if (_networkPending) {
+			_processingSteps = false;
+			return;
+		}
+	}
 	while (!_waitingForReady.empty()) {
 		auto step = std::move(_waitingForReady.front());
 		_waitingForReady.erase(_waitingForReady.begin());
@@ -2011,6 +2028,11 @@ bool Instance::openDeveloperTools() {
 		&& SUCCEEDED(_handler->webview()->OpenDevToolsWindow());
 }
 
+void Instance::recordBeforeNavigation(Fn<void(bool)> done) {
+	_beforeNavigation = std::move(done);
+	processNextReadyStep();
+}
+
 bool Instance::startResourceRecording() {
 	if (!canUsePageTools() || _resourceRecording) {
 		return false;
@@ -2069,15 +2091,27 @@ bool Instance::startResourceRecording() {
 		}
 		_networkSubscriptions.push_back(std::move(subscription));
 	}
-	if (!CallRecordingDevTools(webview.get(), L"Network.enable",
-			LR"({"maxPostDataSize":1048576})", [recording](bool ok, PCWSTR) {
-				if (!ok) {
-					++recording->resources.skipped;
-				}
-			})) {
-		++recording->resources.skipped;
-	}
 	startScriptRecording(recording);
+	_networkPending = bool(_beforeNavigation);
+	const auto enabled = [weak, recording](bool ok, PCWSTR) {
+		if (!ok) {
+			++recording->resources.skipped;
+		}
+		if (const auto instance = weak.get()
+			; instance && instance->_networkPending
+			&& instance->_resourceRecording == recording) {
+			instance->_networkPending = false;
+			auto done = std::exchange(instance->_beforeNavigation, {});
+			done(true);
+			if (const auto strong = weak.get()) {
+				strong->processNextReadyStep();
+			}
+		}
+	};
+	if (!CallRecordingDevTools(webview.get(), L"Network.enable",
+			LR"({"maxPostDataSize":1048576})", enabled)) {
+		enabled(false, nullptr);
+	}
 	return true;
 }
 

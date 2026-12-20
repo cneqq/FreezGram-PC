@@ -305,6 +305,14 @@ bool Window::startResourceRecording() {
 	return _webview && _webview->startResourceRecording();
 }
 
+void Window::recordBeforeNavigation(Fn<void(bool)> done) {
+	if (_webview) {
+		_webview->recordBeforeNavigation(std::move(done));
+	} else {
+		done(false);
+	}
+}
+
 bool Window::stopResourceRecording(Fn<void(PageResources)> done) {
 	return _webview && _webview->stopResourceRecording(std::move(done));
 }
